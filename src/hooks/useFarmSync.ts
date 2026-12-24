@@ -1,5 +1,5 @@
 ﻿import type { GameState } from '../state';
-import { normalizeGame, saveGame } from '../state';
+import { advanceOfflineWorkers, normalizeGame, saveGame } from '../state';
 import { loadFarm, saveFarm } from '../supabaseClient';
 
 // Framework-independent controller: the current app does not use React.
@@ -43,10 +43,12 @@ export function useFarmSync(state: GameState, onLoaded: () => void) {
         if (remote.serverTime !== null && Number.isFinite(savedAt)) {
           const elapsed = Math.max(0, remote.serverTime - savedAt);
           const localSavedAt = remote.state.lastSaved;
-          if (Number.isFinite(localSavedAt)) { for (const id of ['bakery','dairy'] as const) { const q=state.productionQueues[id]; if(q) state.productionQueues[id]=q.map(deadline=>Date.now()+(deadline-localSavedAt)-elapsed); } if(state.boatOrder) state.boatOrder.expiresAt=Date.now()+(state.boatOrder.expiresAt-localSavedAt)-elapsed; if(state.nextBoatAt) state.nextBoatAt=Date.now()+(state.nextBoatAt-localSavedAt)-elapsed; for (const plot of state.plots) {
+          if (Number.isFinite(localSavedAt)) { if(remote.state.workerContracts) for (const role of state.workers) { const until=remote.state.workerContracts[role]; if(typeof until==='number') state.workerContracts[role]=Date.now()+(until-localSavedAt)-elapsed; } for (const id of ['bakery','dairy'] as const) { const q=state.productionQueues[id]; if(q) state.productionQueues[id]=q.map(deadline=>Date.now()+(deadline-localSavedAt)-elapsed); } if(state.boatOrder) state.boatOrder.expiresAt=Date.now()+(state.boatOrder.expiresAt-localSavedAt)-elapsed; if(state.nextBoatAt) state.nextBoatAt=Date.now()+(state.nextBoatAt-localSavedAt)-elapsed; for (const plot of state.plots) {
             if (plot.plantedAt) plot.plantedAt = Date.now() - Math.max(0, localSavedAt - plot.plantedAt) - elapsed;
           }}
         }
+        const elapsedOffline = remote.serverTime !== null && Number.isFinite(savedAt) ? Math.max(0, remote.serverTime - savedAt) : Math.max(0, Date.now() - remote.state.lastSaved);
+        if (Number.isFinite(elapsedOffline) && advanceOfflineWorkers(state, Date.now() - elapsedOffline, Date.now())) dirty = true;
         saveGame(state);
         onLoaded();
       } else if (!remote || pending || editedBeforeLoad) dirty = true;
@@ -59,5 +61,5 @@ export function useFarmSync(state: GameState, onLoaded: () => void) {
   document.addEventListener('visibilitychange', visibility);
   window.addEventListener('beforeunload', unload);
   window.addEventListener('online', () => { if (ready) void flush(); else void start(); });
-  return { start, changed, flush };
+  return { start, changed, flush, isReady: () => ready };
 }
