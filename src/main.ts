@@ -114,6 +114,10 @@ function claim(id:number){const o=state.orders.find(x=>x.id===id);if(!o||!takeIt
 let movingStructure: StructureId | null = null;
 let arranging = false;
 let selectedObject: Selection | null = null;
+let dragCandidate: Selection | null = null;
+let dragStart: {x:number;y:number}|null = null;
+let dragMoved = false;
+let suppressClick = false;
 const arrangeControls = document.createElement('div');
 arrangeControls.className = 'arrangeControls';
 arrangeControls.innerHTML = `<button type="button" class="arrangeToggle" aria-pressed="false">↔ Sắp xếp</button><div class="arrangeHelp" hidden><strong>Sắp xếp nông trại</strong><p class="arrangeStep"></p><div class="legend"><span><i class="free"></i>Trống · đặt được</span><span><i class="locked"></i>Chưa mở khóa</span><span><i class="occupied"></i>Đã chiếm · không đặt được</span></div><button type="button" class="arrangeCancel">Đóng sắp xếp</button></div>`;
@@ -123,7 +127,7 @@ function updateArrange() {
   const toggle=arrangeControls.querySelector<HTMLButtonElement>('.arrangeToggle')!;
   toggle.setAttribute('aria-pressed',String(arranging));
   arrangeControls.querySelector<HTMLElement>('.arrangeHelp')!.hidden=!arranging;
-  arrangeControls.querySelector<HTMLElement>('.arrangeStep')!.textContent=selectedObject ? 'Đã chọn vật thể. Nhấn ô xanh để đặt; nhấn vật thể khác để đổi lựa chọn.' : 'Nhấn chuồng, công trình hoặc ô ruộng đã mở để chọn.';
+  arrangeControls.querySelector<HTMLElement>('.arrangeStep')!.textContent=selectedObject ? 'Kéo đến ô xanh rồi thả, hoặc nhấn ô xanh để đặt.' : 'Giữ và kéo chuồng, công trình hoặc ô ruộng đã mở đến ô xanh.';
 }
 arrangeControls.querySelector<HTMLButtonElement>('.arrangeToggle')!.onclick=()=>{arranging=!arranging;selectedObject=null;movingStructure=null;heldWater=false;updateArrange();updateGuide();};
 arrangeControls.querySelector<HTMLButtonElement>('.arrangeCancel')!.onclick=()=>{arranging=false;selectedObject=null;updateArrange();};
@@ -143,7 +147,7 @@ function updateGuide() {
 }
 function cancelMove() { movingStructure = null; updateGuide(); toast('Đã hủy di chuyển.'); }
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && arranging) { arranging=false; selectedObject=null; updateArrange(); } else if (e.key === 'Escape' && movingStructure) cancelMove(); });
-function clickGame(e:MouseEvent){const r=canvas.getBoundingClientRect();
+function clickGame(e:MouseEvent){if(suppressClick){suppressClick=false;return;} const r=canvas.getBoundingClientRect();
   if (arranging) {
     const hit=renderer.hit(e.clientX-r.left,e.clientY-r.top,cam,state);
     const point=renderer.ground(e.clientX-r.left,e.clientY-r.top,cam);
@@ -173,7 +177,28 @@ function clickGame(e:MouseEvent){const r=canvas.getBoundingClientRect();
     if(building){building.x=x;building.y=y;sync.changed();toast(`Đã di chuyển ${STRUCTURES[building.id].name}.`);} movingStructure=null;updateGuide();return;
   }
   const hit=renderer.hit(e.clientX-r.left,e.clientY-r.top,cam,state);if(!hit)return; if(hit.kind==='structure'){return;} if(hit.kind==='pad'){unlock(hit.id as string);return;} if(hit.kind==='well'){state.water=state.maxWater;heldWater=true;updateGuide();toast('💧 Đã lấy đầy nước — chọn một ô cây để tưới.');beep('water');updateHud();return;} if(hit.kind==='plot'){const plot=state.plots[Number(hit.id)];if(!plot.unlocked){toast('Ô đất chưa mở. Vào Xây dựng để mở rộng.');return;}renderer.moveTo(plot.x,plot.y);const status=statusOf(plot,Date.now());if(status==='ready'){const crop=CROPS[plot.crop!];giveItem(state,plot.crop!,1);state.money+=crop.sell;addXp(state,crop.xp);plot.crop=undefined;plot.watered=false;toast(`${crop.icon} Thu hoạch thành công! +${money(crop.sell)}`);beep('harvest');}else if(!plot.crop){if(!selectedCrop)return;if(state.money<CROPS[selectedCrop].seed)return toast('Không đủ tiền mua hạt giống.');state.money-=CROPS[selectedCrop].seed;plot.crop=selectedCrop;plot.plantedAt=Date.now();plot.watered=false;toast(`Đã gieo ${CROPS[selectedCrop].name}.`);}else if(heldWater&&!plot.watered){plot.watered=true;state.water--;heldWater=false;updateGuide();toast('💧 Tưới nước — cây lớn nhanh gấp đôi!');beep('water');}else toast('Cây đang lớn, hãy tưới nước để tăng tốc.'); updateHud();}}
-canvas.addEventListener('click',clickGame);canvas.addEventListener('pointerdown',e=>{dragging=true;lastPointer={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(dragging){cam.x+=e.clientX-lastPointer.x;cam.y+=e.clientY-lastPointer.y;lastPointer={x:e.clientX,y:e.clientY}}});canvas.addEventListener('pointerup',()=>dragging=false);el('zoomIn').onclick=()=>cam.zoom=Math.min(1.5,cam.zoom+.1);el('zoomOut').onclick=()=>cam.zoom=Math.max(.7,cam.zoom-.1);el('resetView').onclick=()=>cam={x:0,y:0,zoom:1};el('shop').onclick=()=>openPanel('shop');el('build').onclick=()=>openPanel('build');el('orders').onclick=()=>openPanel('orders');el('sound').onclick=()=>{state.sound=!state.sound;updateHud()};el('pan').onclick=()=>{cam.zoom=cam.zoom<1.2?1.35:1;toast('Dùng kéo chuột để xem toàn cảnh.');};el('hire').onclick=()=>{if(state.hired)return toast('Nông dân đang làm việc hết mình!');if(state.money<480)return toast('Thuê nông dân cần $480.');state.money-=480;state.hired=true;toast('👩‍🌾 Nông dân AI đã gia nhập đội!');updateHud();};
+canvas.addEventListener('click',clickGame);
+canvas.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary || e.button!==0)return;
+  lastPointer={x:e.clientX,y:e.clientY}; dragStart={x:e.clientX,y:e.clientY}; dragMoved=false; dragCandidate=null;
+  if(arranging){const r=canvas.getBoundingClientRect(),hit=renderer.hit(e.clientX-r.left,e.clientY-r.top,cam,state);
+    if(hit?.kind==='plot'){const plot=state.plots.find(p=>p.id===Number(hit.id));if(plot?.unlocked)dragCandidate={kind:'plot',id:plot.id};}
+    if(hit?.kind==='structure')dragCandidate={kind:'structure',id:hit.id as StructureId};
+  } else dragging=true;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove',e=>{
+  if(arranging && dragCandidate && dragStart){
+    if(Math.hypot(e.clientX-dragStart.x,e.clientY-dragStart.y)>6){dragMoved=true;selectedObject=dragCandidate;updateArrange();const r=canvas.getBoundingClientRect(),p=renderer.ground(e.clientX-r.left,e.clientY-r.top,cam);renderer.preview=p?{x:Math.round(p.x),y:Math.round(p.y)}:null;}
+  } else if(dragging){cam.x+=e.clientX-lastPointer.x;cam.y+=e.clientY-lastPointer.y;lastPointer={x:e.clientX,y:e.clientY};}
+});
+canvas.addEventListener('pointerup',e=>{
+  dragging=false;
+  if(arranging && dragMoved && dragCandidate && selectedObject){const r=canvas.getBoundingClientRect(),p=renderer.ground(e.clientX-r.left,e.clientY-r.top,cam);if(p){const x=Math.round(p.x),y=Math.round(p.y),status=cellStatus(state,x,y,selectedObject);if(status==='free'){const item=selectedObject.kind==='plot'?state.plots.find(v=>v.id===selectedObject!.id):state.structures.find(v=>v.id===selectedObject!.id);if(item){item.x=x;item.y=y;sync.changed();toast('\u0110\u00e3 di chuy\u1ec3n th\u00e0nh c\u00f4ng.');}}else toast(status==='locked'?'\u00d4 n\u00e0y ch\u01b0a m\u1edf kh\u00f3a.':'Kh\u00f4ng th\u1ec3 \u0111\u1eb7t v\u1eadt th\u1ec3 t\u1ea1i \u0111\u00e2y.');}suppressClick=true;selectedObject=null;updateArrange();}
+  renderer.preview=null;dragCandidate=null;dragStart=null;dragMoved=false;
+});
+canvas.addEventListener('pointercancel',()=>{dragging=false;dragCandidate=null;dragStart=null;dragMoved=false;renderer.preview=null;selectedObject=null;updateArrange();});
+el('zoomIn').onclick=()=>cam.zoom=Math.min(1.5,cam.zoom+.1);el('zoomOut').onclick=()=>cam.zoom=Math.max(.7,cam.zoom-.1);el('resetView').onclick=()=>cam={x:0,y:0,zoom:1};el('shop').onclick=()=>openPanel('shop');el('build').onclick=()=>openPanel('build');el('orders').onclick=()=>openPanel('orders');el('sound').onclick=()=>{state.sound=!state.sound;updateHud()};el('pan').onclick=()=>{cam.zoom=cam.zoom<1.2?1.35:1;toast('Dùng kéo chuột để xem toàn cảnh.');};el('hire').onclick=()=>{if(state.hired)return toast('Nông dân đang làm việc hết mình!');if(state.money<480)return toast('Thuê nông dân cần $480.');state.money-=480;state.hired=true;toast('👩‍🌾 Nông dân AI đã gia nhập đội!');updateHud();};
 let last=performance.now();function loop(t:number){const dt=Math.min(1,(t-last)/1000);last=t; const wallNow=Date.now(); if(!redeeming){if(state.hired){state.plots.forEach(p=>{if(p.crop&&p.watered===false&&state.water>0&&Math.random()<dt*.03){p.watered=true;state.water--;}});state.plots.forEach(p=>{if(p.crop&&statusOf(p,wallNow)==='ready'){const crop=CROPS[p.crop];giveItem(state,p.crop,1);state.money+=crop.sell;addXp(state,crop.xp);p.crop=undefined;p.watered=false;}})} state.structures.filter(s=>s.unlocked).forEach(s=>{const info=STRUCTURES[s.id];s.timer+=dt;if(s.timer>=info.cycle){s.timer=0;if(info.output&&s.id!=='stand')giveItem(state,info.output,1);if(s.id==='stand'){const keys=Object.keys(state.inventory);keys.forEach(k=>{if(state.inventory[k]>0){state.inventory[k]--;state.money+=(CROPS[k as CropId]?.sell||36)*.8;}})}}});}renderer.draw(state,cam,wallNow);requestAnimationFrame(loop)}
 setInterval(()=>{if(authReady&&!redeeming)updateHud()},5000);
 authButton.onclick = () => {
