@@ -3,7 +3,8 @@ import { Renderer, type Camera } from './renderer';
 import { CROPS, STRUCTURES, PAD_COSTS, addXp, giveItem, loadGame, newGame, saveGame, statusOf, takeItems, totalInventory, type CropId, type GameState, type StructureId } from './state';
 import { beep } from './audio';
 import { useFarmSync } from './hooks/useFarmSync';
-import { googleAuth, initializeAuth, getOrCreateSession, isCloud } from './supabaseClient';
+import { googleAuth, initializeAuth, getOrCreateSession, isCloud, supabase } from './supabaseClient';
+import type { User } from '@supabase/supabase-js';
 
 const app=document.querySelector('#app')!; app.innerHTML=`<main class="shell"><header><div class="brand"><div class="logo">☀️</div><div><h1>Sunnybrook <span>Farm</span></h1><p>TYCOON VALLEY · VÙNG ĐẤT MÙA HÈ</p></div></div><div class="topStats"><div><small>TIỀN MẶT</small><b id="money">$180</b></div><div><small>CẤP ĐỘ</small><b id="level">LV. 1</b><em id="xp">0 / 100 XP</em></div><div><small>KHO HÀNG</small><b id="storage">0 / 30</b></div><button id="sound" class="iconBtn">🔊</button></div></header><section class="game"><canvas id="gameCanvas"></canvas><div class="toast" id="toast"></div><div class="tip" id="tip"><strong>🌱 Chào mừng, nông dân!</strong><br>Nhấn vào giếng nước rồi nhấn vào ô đất để trồng trọt.</div><div class="zoom"><button id="zoomIn">＋</button><button id="zoomOut">−</button><button id="resetView">⌖</button></div></section><footer><div class="actionGroup"><button class="primary" id="shop">🛍 Cửa hàng</button><button id="build">🔨 Xây dựng</button><button id="orders">📋 Đơn hàng <i>3</i></button></div><div class="actionGroup"><button id="hire">👩‍🌾 Thuê nông dân</button><button id="pan">⛶ Toàn cảnh</button></div></footer><aside class="panel" id="panel"></aside></main>`;
 const header=document.querySelector('header')!; new ResizeObserver(()=>document.querySelector<HTMLElement>('.shell')!.style.setProperty('--header-height', `${header.getBoundingClientRect().height}px`)).observe(header);
@@ -14,6 +15,36 @@ authButton.className = 'authButton';
 authButton.textContent = 'Đăng nhập Google';
 authButton.disabled = true;
 document.querySelector('.topStats')!.append(authButton);
+const accountDialog = document.createElement('dialog');
+accountDialog.className = 'accountDialog';
+accountDialog.setAttribute('aria-labelledby', 'accountTitle');
+accountDialog.innerHTML = `<div class="accountHeader"><span class="accountIcon" aria-hidden="true">🌱</span><button class="accountClose" aria-label="Đóng">×</button></div><p class="accountEyebrow">SUNNYBROOK FARM</p><h2 id="accountTitle">Kết nối nông trại</h2><p class="accountDescription"></p><div class="accountInfo" hidden><span class="accountStatus">● Đã đăng nhập</span><strong class="accountName"></strong><span class="accountEmail"></span></div><div class="accountChoices"><button class="accountPrimary" data-auth="link"><strong>Liên kết với Google</strong><small>Giữ nông trại khách hiện tại</small></button><button class="accountSecondary" data-auth="signin"><strong>Đăng nhập tài khoản đã có</strong><small>Mở nông trại đã liên kết với Google</small></button></div><p class="accountError" role="alert" hidden></p><button class="accountDone" hidden>Hoàn tất</button>`;
+document.body.append(accountDialog);
+const accountDescription = accountDialog.querySelector<HTMLElement>('.accountDescription')!;
+const accountInfo = accountDialog.querySelector<HTMLElement>('.accountInfo')!;
+const accountName = accountDialog.querySelector<HTMLElement>('.accountName')!;
+const accountEmail = accountDialog.querySelector<HTMLElement>('.accountEmail')!;
+const accountChoices = accountDialog.querySelector<HTMLElement>('.accountChoices')!;
+const accountError = accountDialog.querySelector<HTMLElement>('.accountError')!;
+const accountDone = accountDialog.querySelector<HTMLButtonElement>('.accountDone')!;
+let signedInUser: User | null = null;
+function showAccount(user: User | null) {
+  const google = user?.identities?.some(identity => identity.provider === 'google') || user?.app_metadata?.provider === 'google' || user?.app_metadata?.providers?.includes('google');
+  signedInUser = user && (google || user.is_anonymous === false) ? user : null;
+  authButton.classList.toggle('signedIn', !!signedInUser);
+  authButton.textContent = signedInUser ? '● Đã đăng nhập' : 'Đăng nhập Google';
+  authButton.setAttribute('aria-label', signedInUser ? 'Xem tài khoản đã đăng nhập' : 'Đăng nhập Google');
+  accountDialog.querySelector<HTMLElement>('#accountTitle')!.textContent = signedInUser ? 'Tài khoản của bạn' : 'Kết nối nông trại';
+  accountDescription.textContent = signedInUser ? 'Nông trại của bạn đã được kết nối với tài khoản này.' : 'Lưu tiến trình và trở lại nông trại trên thiết bị khác.';
+  accountInfo.hidden = !signedInUser;
+  accountChoices.hidden = !!signedInUser;
+  accountDone.hidden = !signedInUser;
+  accountName.textContent = signedInUser?.user_metadata?.full_name || signedInUser?.user_metadata?.name || 'Nông dân Sunnybrook';
+  accountEmail.textContent = signedInUser?.email || '';
+}
+accountDialog.querySelector<HTMLButtonElement>('.accountClose')!.onclick = () => accountDialog.close();
+accountDone.onclick = () => accountDialog.close();
+accountDialog.addEventListener('click', event => { if (event.target === accountDialog) accountDialog.close(); });
 let authReady = false;
 canvas.style.pointerEvents = 'none';
 document.querySelector<HTMLElement>('footer')!.style.pointerEvents = 'none';
@@ -28,10 +59,21 @@ function clickGame(e:MouseEvent){const r=canvas.getBoundingClientRect(),hit=rend
 canvas.addEventListener('click',clickGame);canvas.addEventListener('pointerdown',e=>{dragging=true;lastPointer={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(dragging){cam.x+=e.clientX-lastPointer.x;cam.y+=e.clientY-lastPointer.y;lastPointer={x:e.clientX,y:e.clientY}}});canvas.addEventListener('pointerup',()=>dragging=false);el('zoomIn').onclick=()=>cam.zoom=Math.min(1.5,cam.zoom+.1);el('zoomOut').onclick=()=>cam.zoom=Math.max(.7,cam.zoom-.1);el('resetView').onclick=()=>cam={x:0,y:0,zoom:1};el('shop').onclick=()=>openPanel('shop');el('build').onclick=()=>openPanel('build');el('orders').onclick=()=>openPanel('orders');el('sound').onclick=()=>{state.sound=!state.sound;updateHud()};el('pan').onclick=()=>{cam.zoom=cam.zoom<1.2?1.35:1;toast('Dùng kéo chuột để xem toàn cảnh.');};el('hire').onclick=()=>{if(state.hired)return toast('Nông dân đang làm việc hết mình!');if(state.money<480)return toast('Thuê nông dân cần $480.');state.money-=480;state.hired=true;toast('👩‍🌾 Nông dân AI đã gia nhập đội!');updateHud();};
 let last=performance.now();function loop(t:number){const dt=Math.min(1,(t-last)/1000);last=t; const wallNow=Date.now(); if(state.hired){state.plots.forEach(p=>{if(p.crop&&p.watered===false&&state.water>0&&Math.random()<dt*.03){p.watered=true;state.water--;}});state.plots.forEach(p=>{if(p.crop&&statusOf(p,wallNow)==='ready'){const crop=CROPS[p.crop];giveItem(state,p.crop,1);state.money+=crop.sell;addXp(state,crop.xp);p.crop=undefined;p.watered=false;}})} state.structures.filter(s=>s.unlocked).forEach(s=>{const info=STRUCTURES[s.id];s.timer+=dt;if(s.timer>=info.cycle){s.timer=0;if(info.output&&s.id!=='stand')giveItem(state,info.output,1);if(s.id==='stand'){const keys=Object.keys(state.inventory);keys.forEach(k=>{if(state.inventory[k]>0){state.inventory[k]--;state.money+=(CROPS[k as CropId]?.sell||36)*.8;}})}}});renderer.draw(state,cam,wallNow);requestAnimationFrame(loop)}
 setInterval(()=>{if(authReady)updateHud()},5000);
-authButton.onclick = async () => {
-  if (!isCloud) return toast('Cần cấu hình Supabase Cloud để đăng nhập Google.');
-  const choice = window.confirm('Nhấn OK để liên kết Google với nông trại khách hiện tại. Nhấn Hủy để đăng nhập vào tài khoản Google đã có.');
-  authButton.disabled = true;
+authButton.onclick = () => {
+  accountError.hidden = true;
+  if (!isCloud) {
+    accountError.textContent = 'Cần cấu hình Supabase Cloud để đăng nhập Google.';
+    accountError.hidden = false;
+  }
+  accountDialog.showModal();
+};
+accountChoices.addEventListener('click', async event => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-auth]');
+  if (!button || !isCloud) return;
+  const choice = button.dataset.auth === 'link';
+  const buttons = accountChoices.querySelectorAll<HTMLButtonElement>('button');
+  buttons.forEach(item => item.disabled = true);
+  accountError.hidden = true;
   try {
     const current = await getOrCreateSession();
     if (!choice) {
@@ -45,10 +87,15 @@ authButton.onclick = async () => {
     await googleAuth(choice);
   } catch (error) {
     sessionStorage.removeItem('sunnybrook-google-switch-from');
-    toast(error instanceof Error ? error.message : 'Không thể đăng nhập Google.');
-    authButton.disabled = false;
+    accountError.textContent = error instanceof Error ? error.message : 'Không thể đăng nhập Google. Vui lòng thử lại.';
+    accountError.hidden = false;
+    buttons.forEach(item => item.disabled = false);
   }
-};
+});
+supabase?.auth.onAuthStateChange((_event, session) => {
+  // The SDK may update the session after returning from the OAuth provider.
+  showAccount(session?.user ?? null);
+});
 async function startGame() {
   try {
     const current = await initializeAuth();
@@ -60,12 +107,16 @@ async function startGame() {
       updateHud(false);
     }
     sessionStorage.removeItem('sunnybrook-google-switch-from');
-    if (current && !current.user.is_anonymous) authButton.textContent = 'Tài khoản Google';
+    showAccount(current?.user ?? null);
     authReady = true;
     authButton.disabled = false;
     canvas.style.pointerEvents = '';
     document.querySelector<HTMLElement>('footer')!.style.pointerEvents = '';
     await sync.start();
+    if (supabase && current) {
+      const { data, error } = await supabase.auth.getUser();
+      if (!error) showAccount(data.user);
+    }
   } catch {
     toast('Không thể khôi phục phiên đăng nhập. Dữ liệu trên máy vẫn được giữ.');
   }
