@@ -1,5 +1,5 @@
 ﻿import type { GameState } from '../state';
-import { saveGame } from '../state';
+import { normalizeGame, saveGame } from '../state';
 import { loadFarm, saveFarm } from '../supabaseClient';
 
 // Framework-independent controller: the current app does not use React.
@@ -36,16 +36,16 @@ export function useFarmSync(state: GameState, onLoaded: () => void) {
     try {
       const remote = await loadFarm();
       if (remote && !pending && !editedBeforeLoad) {
-        Object.assign(state, remote.state);
+        Object.assign(state, normalizeGame(remote.state));
         // Crop timestamps in the existing save are client timestamps. Translate them
         // from the clock used at save time, then count elapsed time on the server.
         const savedAt = Date.parse(remote.updated_at);
         if (remote.serverTime !== null && Number.isFinite(savedAt)) {
           const elapsed = Math.max(0, remote.serverTime - savedAt);
           const localSavedAt = remote.state.lastSaved;
-          if (Number.isFinite(localSavedAt)) for (const plot of state.plots) {
+          if (Number.isFinite(localSavedAt)) { for (const id of ['bakery','dairy'] as const) { const q=state.productionQueues[id]; if(q) state.productionQueues[id]=q.map(deadline=>Date.now()+(deadline-localSavedAt)-elapsed); } if(state.boatOrder) state.boatOrder.expiresAt=Date.now()+(state.boatOrder.expiresAt-localSavedAt)-elapsed; if(state.nextBoatAt) state.nextBoatAt=Date.now()+(state.nextBoatAt-localSavedAt)-elapsed; for (const plot of state.plots) {
             if (plot.plantedAt) plot.plantedAt = Date.now() - Math.max(0, localSavedAt - plot.plantedAt) - elapsed;
-          }
+          }}
         }
         saveGame(state);
         onLoaded();

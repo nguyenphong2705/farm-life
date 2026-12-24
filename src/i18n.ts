@@ -4,13 +4,18 @@ export const language: Language = localStorage.getItem(KEY) === 'en' ? 'en' : 'v
 
 // Vietnamese is the source language; translation never changes player data.
 const translations: Record<string, string> = {
-  'TYCOON VALLEY · VÙNG ĐẤT MÙA HÈ': 'TYCOON VALLEY · SUMMER LAND',
+  'Vòi phun nước': 'Sprinkler', 'Thời tiết': 'Weather', 'Giếng nước': 'Water well', 'Kho hàng': 'Storage', 'CÔNG TRÌNH': 'BUILDING', 'Dung tích +5': 'Capacity +5', 'Sức chứa +15': 'Capacity +15', 'Thời gian chu kỳ giảm 15% mỗi cấp': 'Cycle time reduced by 15% per level', 'Đã đạt cấp tối đa': 'Maximum level reached', 'Nâng cấp': 'Upgrade', 'Không đủ tiền hoặc nguyên liệu.': 'Not enough money or materials.', 'Hàng chờ đã đầy.': 'Queue is full.', 'Hàng chờ': 'Queue', 'Thêm vào hàng chờ': 'Add to queue', 'Tưới & Gieo': 'Water & plant', 'Thu hoạch': 'Harvest', 'Quản lý xưởng & Chuồng thú': 'Manage workshops & animals', 'ĐÃ THUÊ': 'HIRED', 'Tốc độ': 'Speed', 'Thuyền VIP': 'VIP boat', 'Giao thuyền VIP': 'Deliver VIP boat', 'Thuyền đã rời bến.': 'The boat has departed.', 'Đã giao đơn thuyền VIP!': 'VIP order delivered!', 'phút': 'minutes', 'Đã bật hiệu ứng thời tiết.': 'Weather effects enabled.', 'Đã tắt hiệu ứng thời tiết.': 'Weather effects disabled.', 'Sự kiện': 'Events', 'Nhân đôi XP': 'Double XP', 'Giảm 25% giá nâng cấp': '25% upgrade discount', 'Lưu sự kiện': 'Save events', 'Đã cập nhật sự kiện.': 'Events updated.', 'Không thể cập nhật sự kiện.': 'Could not update events.', 'Không thể tải sự kiện. Hãy cài migration sự kiện.': 'Could not load events. Apply the events migration.',
+  'Khu Trung Tâm': 'Central Farm', 'Bờ Tây Qua Sông': 'West Riverbank', 'Vườn Đồi Phía Bắc': 'North Orchard', 'Bến Sông Giao Thương': 'South Trading Dock',
+  'Phân khu': 'Zones', 'Ô ruộng & Trang trí': 'Plots & Decorations', 'Mua ô ruộng': 'Buy farm plot', 'Gạch lát đường': 'Paving', 'Hàng rào gỗ': 'Wooden fence', 'Gỗ': 'Wood', 'Đá': 'Stone', 'Xoay': 'Rotate',
+  'Chưa đủ cấp để mở khu này.': 'Your level is too low to unlock this zone.', 'Chưa đủ tiền để mở khu này.': 'Not enough money to unlock this zone.', 'Chưa đủ tiền.': 'Not enough money.', 'Chọn ô trống để đặt.': 'Choose an empty cell to place it.', 'Đã đặt thành công.': 'Placed successfully.', 'Cần $20 để khai hoang.': 'Clearing costs $20.', 'Dọn chướng ngại vật với giá $20?': 'Clear this obstacle for $20?', 'Nhận 2 Gỗ và 15 XP': 'Received 2 wood and 15 XP', 'Nhận 2 Đá và 15 XP': 'Received 2 stone and 15 XP', 'Mở': 'Unlock', 'với giá': 'for',
+  'Sắp xếp nông trại': 'Arrange your farm', 'Sắp xếp': 'Arrange', 'Đóng sắp xếp': 'Close layout mode', 'Trống · đặt được': 'Free · available', 'Chưa mở khóa': 'Locked', 'Đã chiếm · không đặt được': 'Occupied · unavailable', 'Kéo đến ô xanh rồi thả, hoặc nhấn ô xanh để đặt.': 'Drag to a green cell and release, or click a green cell.', 'Giữ và kéo chuồng, công trình hoặc ô ruộng đã mở đến ô xanh.': 'Drag an unlocked building or plot to a green cell.', 'Ô này không thể đặt vật thể.': 'Cannot place an object here.', 'Đã di chuyển thành công.': 'Moved successfully.',
+  'Thung lũng': 'Valley of', 'THUNG LŨNG LAUTERBRUNNEN': 'LAUTERBRUNNEN VALLEY', 'GOD VALLEY · THUNG LŨNG LAUTERBRUNEN': 'GOD VALLEY · LAUTERBRUNEN VALLEY',
   'TIỀN MẶT': 'CASH', 'CẤP ĐỘ': 'LEVEL', 'KHO HÀNG': 'STORAGE',
   'Chào mừng, nông dân!': 'Welcome, farmer!',
   'Nhấn vào giếng nước rồi nhấn vào ô đất để trồng trọt.': 'Choose seeds, plant a plot, then use the well to water your crops.',
   'Cửa hàng hạt giống': 'Seed shop', 'Cửa hàng': 'Shop', 'Xây dựng': 'Build', 'Đơn hàng': 'Orders',
   'Thuê nông dân': 'Hire farmer', 'Toàn cảnh': 'Overview',
-  'THỊ TRẤN SUNNYBROOK': 'SUNNYBROOK MARKET', 'XƯỞNG & CÔNG TRÌNH': 'WORKSHOPS & BUILDINGS',
+  'THỊ TRẤN LAUTERBRUNNEN': 'LAUTERBRUNNEN MARKET', 'XƯỞNG & CÔNG TRÌNH': 'WORKSHOPS & BUILDINGS',
   'Phát triển trang trại': 'Grow your farm', 'HỘI ĐỒNG THƯƠNG NHÂN': 'MERCHANT COUNCIL',
   'Đơn hàng hôm nay': "Today's orders", 'Mẹo: Tưới nước giúp cây lớn nhanh gấp đôi.': 'Tip: Watering makes crops grow twice as fast.',
   'Cà rốt': 'Carrot', 'Ngô vàng': 'Corn', 'Hướng dương': 'Sunflower', 'Dưa hấu': 'Watermelon', 'Dâu tây': 'Strawberry',

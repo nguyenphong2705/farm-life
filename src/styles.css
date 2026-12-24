@@ -13,3 +13,26 @@
 .tip div{margin-top:6px}.tip button{margin-top:10px;padding:7px 11px;border-radius:8px;background:#f6d47c;color:#493719;font-weight:700}.tip:after{content:none}.game #gameCanvas{cursor:crosshair}
 .arrangeControls{position:absolute;right:25px;bottom:175px;z-index:3;width:240px;text-align:right}.arrangeToggle,.arrangeCancel{border:1px solid #91bb93;border-radius:10px;background:#194132;color:#fff4d8;padding:10px 12px;font-weight:700;box-shadow:0 3px 12px #10251e55}.arrangeToggle[aria-pressed=true]{background:#edb94b;color:#293c25}.arrangeHelp{margin-top:8px;text-align:left;background:#173f30f2;color:#fff7df;padding:14px;border:1px solid #8cb48a;border-radius:13px;font-size:12px;box-shadow:0 8px 24px #12382a55}.arrangeHelp[hidden]{display:none}.arrangeHelp p{line-height:1.45}.legend{display:grid;gap:6px;margin:10px 0}.legend span{display:flex;align-items:center;gap:7px}.legend i{width:14px;height:14px;border-radius:3px;display:inline-block}.legend .free{background:#50e385}.legend .locked{background:#f6c34f}.legend .occupied{background:#ed655c}.arrangeCancel{padding:7px 9px;background:#f6e8c5;color:#344936}@media(max-width:700px){.arrangeControls{right:8px;bottom:150px;width:min(240px,calc(100vw - 16px))}}
 .game #gameCanvas{touch-action:none}.arrangeToggle[aria-pressed=true]~.arrangeHelp{user-select:none}
+
+/* Compact 3D labels never intercept clicks intended for the farm canvas. */
+.sceneObjectLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1px solid rgba(111, 76, 42, .3);
+  border-radius: 8px;
+  background: rgba(255, 250, 231, .94);
+  box-shadow: 0 2px 5px rgba(60, 45, 25, .16);
+  color: #533c28;
+  font: 600 11px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sceneObjectLabel small { color: #97703f; font-size: 10px; }
+/* Alpine branding uses the player's reference photograph. */
+header {
+  background-image: linear-gradient(90deg, rgba(22, 52, 39, .94), rgba(22, 52, 39, .96)), url('/images/lauterbrunnen.jpg');
+  background-position: center 55%;
+  background-size: cover;
+}

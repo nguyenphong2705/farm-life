@@ -11,7 +11,7 @@ export async function openAdmin(onLogin: (email: string, password: string) => Pr
   const dialog = document.createElement('dialog');
   dialog.className = 'accountDialog adminDialog';
   dialog.setAttribute('aria-labelledby', 'adminTitle');
-  dialog.innerHTML = `<div class="accountHeader"><span class="accountIcon">🌾</span><button class="accountClose" aria-label="Đóng">×</button></div><p class="accountEyebrow">SUNNYBROOK FARM</p><h2 id="adminTitle">Quản trị nông trại</h2><p class="adminMessage" role="status"></p><div class="adminBody"></div>`;
+  dialog.innerHTML = `<div class="accountHeader"><span class="accountIcon">🌾</span><button class="accountClose" aria-label="Đóng">×</button></div><p class="accountEyebrow">THUNG LŨNG LAUTERBRUNNEN</p><h2 id="adminTitle">Quản trị nông trại</h2><p class="adminMessage" role="status"></p><div class="adminBody"></div>`;
   document.body.append(dialog);
   dialog.querySelector('.accountHeader')!.insertBefore(createLanguageSwitcher(), dialog.querySelector('.accountClose'));
   dialog.addEventListener('close', () => { dialog.remove(); onClose?.(); });
@@ -50,12 +50,17 @@ export async function openAdmin(onLogin: (email: string, password: string) => Pr
     return;
   }
   message.textContent = 'Quản lý mã khuyến mãi và xem thông tin người chơi.';
-  body.innerHTML = `<nav class="adminTabs"><button data-tab="codes" class="active">Mã khuyến mãi</button><button data-tab="players">Người chơi</button></nav><section class="adminContent"></section>`;
+  body.innerHTML = `<nav class="adminTabs"><button data-tab="codes" class="active">Mã khuyến mãi</button><button data-tab="players">Người chơi</button><button data-tab="events">Sự kiện</button></nav><section class="adminContent"></section>`;
   const content = body.querySelector<HTMLElement>('.adminContent')!;
   async function render(tab: string) {
     body.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     content.textContent = 'Đang tải…';
-    if (tab === 'players') {
+    if (tab === 'events') {
+      const {data,error}=await supabase!.rpc('farm_get_events');if(error){content.textContent='Không thể tải sự kiện. Hãy cài migration sự kiện.';return;}
+      content.innerHTML='<form class="codeForm"><label><input type="checkbox" name="xp"> Nhân đôi XP</label><label><input type="checkbox" name="discount"> Giảm 25% giá nâng cấp</label><button class="accountPrimary">Lưu sự kiện</button></form>';
+      const form=content.querySelector<HTMLFormElement>('form')!;form.querySelector<HTMLInputElement>('[name=xp]')!.checked=!!data?.[0]?.double_xp;form.querySelector<HTMLInputElement>('[name=discount]')!.checked=!!data?.[0]?.upgrade_discount;
+      form.onsubmit=async e=>{e.preventDefault();const result=await supabase!.rpc('farm_admin_set_events',{p_double_xp:form.querySelector<HTMLInputElement>('[name=xp]')!.checked,p_upgrade_discount:form.querySelector<HTMLInputElement>('[name=discount]')!.checked});message.textContent=result.error?'Không thể cập nhật sự kiện.':'Đã cập nhật sự kiện.';};
+    } else if (tab === 'players') {
       const { data, error } = await supabase!.rpc('farm_admin_players');
       if (error) { content.textContent = 'Không thể tải danh sách người chơi.'; return; }
       content.innerHTML = `<div class="adminTableWrap"><table><thead><tr><th>Tên</th><th>Email</th><th>ID game</th><th>Cấp</th><th>Tiền</th></tr></thead><tbody></tbody></table></div>`;
