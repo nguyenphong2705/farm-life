@@ -47,3 +47,12 @@ Dự án hiện tại dùng TypeScript và Canvas, không dùng React. `useFarmS
 - Người chơi cloud dùng tài khoản ẩn danh Supabase được lưu trong trình duyệt. Xóa dữ liệu trình duyệt có thể làm mất quyền truy cập tài khoản đó; muốn đồng bộ qua thiết bị cần bổ sung luồng liên kết tài khoản. Dữ liệu local không tự chuyển sang Cloud vì danh tính và chính sách bảo mật khác nhau.
 - Lưu được gom trong 1,8 giây và thử lại khi lỗi; localStorage giữ bản chưa đồng bộ. Trình duyệt có thể hủy request khi đóng, nên không thể đảm bảo request cuối hoàn tất. Nhiều tab hoặc thiết bị cùng sửa một tài khoản hiện dùng ghi đè lần cuối; chưa có giải quyết xung đột.
 - Đồng hồ server được lấy qua RPC; tiến độ cây khi tải một bản cloud dựa trên `updated_at` và thời gian server. Nếu không gọi được RPC hoặc không đọc được HTTP Date, ứng dụng không thể bảo đảm tính thời gian server. Tiền offline hiện vẫn theo logic local cũ, chưa được xác thực bởi server. RLS chỉ giới hạn quyền truy cập, không chống gian lận kinh tế phía client.
+
+## Đăng nhập Google
+
+1. Tạo OAuth client loại Web application trong Google Auth Platform. Thêm callback URL của Supabase (`https://<project-ref>.supabase.co/auth/v1/callback`) vào **Authorized redirect URIs**.
+2. Trong Supabase Authentication, bật Google và nhập Client ID/Client Secret. Bật Anonymous Sign-Ins và **Manual Linking** để liên kết tài khoản khách. Không đưa Google Client Secret vào mã nguồn hoặc biến `VITE_`.
+3. Trong Supabase Authentication → URL Configuration, đặt Site URL và cho phép địa chỉ ứng dụng sẽ quay lại, ví dụ `http://localhost:5173/` và URL Vercel. Cấu hình `VITE_SUPABASE_URL` và `VITE_SUPABASE_ANON_KEY` trong `.env.local` hoặc Vercel rồi khởi động lại/build lại ứng dụng.
+4. Chọn **Đăng nhập Google**. Chọn OK để liên kết Google với nông trại khách hiện tại (giữ cùng ID), hoặc Hủy để đăng nhập tài khoản Google đã có. Khi chuyển tài khoản, bản nông trại trước đó được giữ trong localStorage dưới khóa `sunnybrook-before-google-switch`; hai nông trại không tự gộp. Nếu Google đã liên kết với tài khoản khác, hãy dùng lựa chọn đăng nhập tài khoản có sẵn.
+
+Docker của dự án chỉ chạy Postgres và PostgREST, không có Supabase Auth: cần Supabase Cloud hoặc một Supabase local đầy đủ đã cấu hình Google để thử tính năng này.
