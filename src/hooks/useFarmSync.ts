@@ -5,20 +5,23 @@ import { loadFarm, saveFarm } from '../supabaseClient';
 // Framework-independent controller: the current app does not use React.
 export function useFarmSync(state: GameState, onLoaded: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let ready = false, dirty = false, writing = false, editedBeforeLoad = false, revision = 0;
+  let ready = false, dirty = false, writing: Promise<void> | null = null, editedBeforeLoad = false, revision = 0;
   const pendingKey = 'sunnybrook-sync-pending-v1';
   async function flush(keepalive = false) {
     clearTimeout(timer);
     saveGame(state);
-    if (!ready || !dirty || writing) return;
-    writing = true;
+    if (writing) { try { await writing; } catch { return false; } }
+    if (!ready) return false;
+    if (!dirty) return true;
     const snapshot = JSON.stringify(state);
     const savedRevision = revision;
     try {
-      await saveFarm(JSON.parse(snapshot) as GameState, keepalive);
+      writing = saveFarm(JSON.parse(snapshot) as GameState, keepalive);
+      await writing;
       if (revision === savedRevision) { dirty = false; localStorage.removeItem(pendingKey); }
-    } catch { /* keep the local pending snapshot for a retry */ }
-    finally { writing = false; if (dirty && !keepalive) timer = setTimeout(() => void flush(), 10000); }
+      return !dirty;
+    } catch { return false; }
+    finally { writing = null; if (dirty && !keepalive) timer = setTimeout(() => void flush(), 10000); }
   }
   function changed() {
     dirty = true; revision++;

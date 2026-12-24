@@ -56,3 +56,20 @@ Dự án hiện tại dùng TypeScript và Canvas, không dùng React. `useFarmS
 4. Chọn **Đăng nhập Google**. Chọn OK để liên kết Google với nông trại khách hiện tại (giữ cùng ID), hoặc Hủy để đăng nhập tài khoản Google đã có. Khi chuyển tài khoản, bản nông trại trước đó được giữ trong localStorage dưới khóa `sunnybrook-before-google-switch`; hai nông trại không tự gộp. Nếu Google đã liên kết với tài khoản khác, hãy dùng lựa chọn đăng nhập tài khoản có sẵn.
 
 Docker của dự án chỉ chạy Postgres và PostgREST, không có Supabase Auth: cần Supabase Cloud hoặc một Supabase local đầy đủ đã cấu hình Google để thử tính năng này.
+
+## Quản trị và mã khuyến mãi
+
+Áp dụng lần lượt hai migration trong `supabase/migrations/` trên Supabase Cloud. Sau đó tạo hoặc xác nhận tài khoản quản trị trong Supabase Authentication bằng email và mật khẩu riêng; giao diện đăng nhập quản trị sử dụng **email**, không phải username. Không lưu mật khẩu trong mã nguồn. Nếu email đã có tài khoản, sử dụng tính năng quản lý tài khoản của Supabase để đặt phương thức đăng nhập phù hợp, không tạo tài khoản trùng.
+
+Trong SQL Editor của Supabase, cấp quyền cho đúng tài khoản đã được xác nhận, thay email mẫu bằng email quản trị thực tế:
+
+```sql
+insert into public.farm_admins (user_id)
+select id from auth.users
+where email = 'admin@example.com' and email_confirmed_at is not null
+on conflict (user_id) do nothing;
+```
+
+Kiểm tra câu lệnh đã thêm đúng một tài khoản. Mở bảng tài khoản trong game rồi chọn **Quản trị**. Tài khoản có quyền có thể tạo, bật/tắt mã và xem tối đa 500 tài khoản mới nhất cùng cấp độ, tiền và ID. Mã có số lượt và chỉ dùng một lần cho mỗi người chơi. ID game chính là Supabase Auth user ID.
+
+Chức năng nhận mã cần nông trại đã đồng bộ, còn migration chỉ chạy trên Supabase Cloud. Tiền và cấp độ hiện vẫn nằm trong trạng thái JSON được client ghi, nên số liệu quản trị chưa chống gian lận. Cơ chế lưu hiện tại cũng chưa giải quyết xung đột nhiều tab/thiết bị; tránh chơi đồng thời khi dùng mã. Nếu mất kết nối trong lúc nhận mã, tải lại sau khi có mạng để lấy kết quả từ server.
