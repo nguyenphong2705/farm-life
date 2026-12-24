@@ -114,9 +114,9 @@ let movingStructure: StructureId | null = null;
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && movingStructure) { movingStructure = null; toast('?? h?y di chuy?n.'); } });
 function clickGame(e:MouseEvent){const r=canvas.getBoundingClientRect();
   if (movingStructure) {
-    const sx=(e.clientX-r.left-renderer.origin.x-cam.x)/(renderer.tile*.76*cam.zoom);
-    const sy=(e.clientY-r.top-renderer.origin.y-cam.y)/(renderer.tile*.38*cam.zoom);
-    const x=Math.round((sx+sy)/2), y=Math.round((sy-sx)/2);
+    const point=renderer.ground(e.clientX-r.left,e.clientY-r.top,cam);
+    if(!point)return;
+    const x=Math.round(point.x), y=Math.round(point.y);
     const occupied=state.plots.some(p=>Math.hypot(p.x-x,p.y-y)<1) || state.structures.some(s=>s.id!==movingStructure && Math.hypot(s.x-x,s.y-y)<1.2) || Math.hypot(x-.2,y-4.6)<1.2 || ([['east',3.7,3.7],['north',5.7,.2],['barnyard',7.8,2.5]] as [string,number,number][]).some(([id,px,py])=>!state.unlockedPads.includes(id)&&Math.hypot(x-px,y-py)<1.2);
     if(x<0||x>9||y<0||y>8||occupied){toast('V? tr? n?y kh?ng tr?ng ho?c n?m ngo?i khu ??t. Ch?n ? kh?c.');return;}
     const building=state.structures.find(s=>s.id===movingStructure && s.unlocked);
