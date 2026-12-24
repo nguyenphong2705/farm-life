@@ -3,21 +3,24 @@
 type Code = { code: string; reward: number; max_uses: number; uses: number; enabled: boolean; expires_at: string | null };
 type Player = { player_id: string; email: string | null; display_name: string; level: number | null; money: number | null };
 function cell(row: HTMLTableRowElement, value: unknown) { const td = row.insertCell(); td.textContent = String(value ?? '—'); }
-export async function openAdmin(onLogin: (email: string, password: string) => Promise<void>) {
+export async function openAdmin(onLogin: (email: string, password: string) => Promise<void>, client = supabase, onClose?: () => void) {
+  const supabase = client;
   if (!supabase) throw new Error('Cần cấu hình Supabase Cloud.');
   const dialog = document.createElement('dialog');
   dialog.className = 'accountDialog adminDialog';
   dialog.setAttribute('aria-labelledby', 'adminTitle');
   dialog.innerHTML = `<div class="accountHeader"><span class="accountIcon">🌾</span><button class="accountClose" aria-label="Đóng">×</button></div><p class="accountEyebrow">SUNNYBROOK FARM</p><h2 id="adminTitle">Quản trị nông trại</h2><p class="adminMessage" role="status"></p><div class="adminBody"></div>`;
   document.body.append(dialog);
-  dialog.addEventListener('close', () => dialog.remove());
+  dialog.addEventListener('close', () => { dialog.remove(); onClose?.(); });
   dialog.querySelector<HTMLButtonElement>('.accountClose')!.onclick = () => dialog.close();
   dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
   const body = dialog.querySelector<HTMLElement>('.adminBody')!;
   const message = dialog.querySelector<HTMLElement>('.adminMessage')!;
   dialog.showModal();
   message.textContent = 'Đang kiểm tra quyền truy cập…';
-  const check = await supabase.rpc('farm_is_admin');
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) { message.textContent = 'Không thể kiểm tra phiên đăng nhập. Vui lòng tải lại trang.'; return; }
+  const check = sessionData.session ? await supabase.rpc('farm_is_admin') : { data: false, error: null };
   if (!dialog.isConnected) return;
   if (check.error) { message.textContent = 'Không kiểm tra được quyền quản trị. Hãy cài migration Supabase và thử lại.'; return; }
   if (!check.data) {
