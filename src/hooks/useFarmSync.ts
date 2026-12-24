@@ -1,0 +1,60 @@
+﻿import type { GameState } from '../state';
+import { saveGame } from '../state';
+import { loadFarm, saveFarm } from '../supabaseClient';
+
+// Framework-independent controller: the current app does not use React.
+export function useFarmSync(state: GameState, onLoaded: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let ready = false, dirty = false, writing = false, editedBeforeLoad = false, revision = 0;
+  const pendingKey = 'sunnybrook-sync-pending-v1';
+  async function flush(keepalive = false) {
+    clearTimeout(timer);
+    saveGame(state);
+    if (!ready || !dirty || writing) return;
+    writing = true;
+    const snapshot = JSON.stringify(state);
+    const savedRevision = revision;
+    try {
+      await saveFarm(JSON.parse(snapshot) as GameState, keepalive);
+      if (revision === savedRevision) { dirty = false; localStorage.removeItem(pendingKey); }
+    } catch { /* keep the local pending snapshot for a retry */ }
+    finally { writing = false; if (dirty && !keepalive) timer = setTimeout(() => void flush(), 10000); }
+  }
+  function changed() {
+    dirty = true; revision++;
+    if (!ready) editedBeforeLoad = true;
+    saveGame(state);
+    localStorage.setItem(pendingKey, '1');
+    clearTimeout(timer);
+    if (ready) timer = setTimeout(() => void flush(), 1800);
+  }
+  async function start() {
+    const pending = localStorage.getItem(pendingKey) === '1';
+    try {
+      const remote = await loadFarm();
+      if (remote && !pending && !editedBeforeLoad) {
+        Object.assign(state, remote.state);
+        // Crop timestamps in the existing save are client timestamps. Translate them
+        // from the clock used at save time, then count elapsed time on the server.
+        const savedAt = Date.parse(remote.updated_at);
+        if (remote.serverTime !== null && Number.isFinite(savedAt)) {
+          const elapsed = Math.max(0, remote.serverTime - savedAt);
+          const localSavedAt = remote.state.lastSaved;
+          if (Number.isFinite(localSavedAt)) for (const plot of state.plots) {
+            if (plot.plantedAt) plot.plantedAt = Date.now() - Math.max(0, localSavedAt - plot.plantedAt) - elapsed;
+          }
+        }
+        saveGame(state);
+        onLoaded();
+      } else if (!remote || pending || editedBeforeLoad) dirty = true;
+      ready = true;
+      if (dirty) void flush();
+    } catch { ready = false; setTimeout(() => void start(), 10000); }
+  }
+  const visibility = () => { if (document.visibilityState === 'hidden') void flush(true); };
+  const unload = () => { void flush(true); };
+  document.addEventListener('visibilitychange', visibility);
+  window.addEventListener('beforeunload', unload);
+  window.addEventListener('online', () => { if (ready) void flush(); else void start(); });
+  return { start, changed, flush };
+}

@@ -1,0 +1,8 @@
+{
+  "name": "farm-life-tycoon",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "tsc && vite build", "preview": "vite preview", "backend:up": "docker compose up -d", "backend:down": "docker compose down" },
+  "devDependencies": { "@types/node": "latest", "typescript": "latest", "vite": "latest" }
+}
