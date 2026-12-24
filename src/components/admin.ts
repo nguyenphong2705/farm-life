@@ -1,5 +1,7 @@
 ﻿import { supabase } from '../supabaseClient';
 
+import { createLanguageSwitcher } from '../i18n';
+
 type Code = { code: string; reward: number; max_uses: number; uses: number; enabled: boolean; expires_at: string | null };
 type Player = { player_id: string; email: string | null; display_name: string; level: number | null; money: number | null };
 function cell(row: HTMLTableRowElement, value: unknown) { const td = row.insertCell(); td.textContent = String(value ?? '—'); }
@@ -11,6 +13,7 @@ export async function openAdmin(onLogin: (email: string, password: string) => Pr
   dialog.setAttribute('aria-labelledby', 'adminTitle');
   dialog.innerHTML = `<div class="accountHeader"><span class="accountIcon">🌾</span><button class="accountClose" aria-label="Đóng">×</button></div><p class="accountEyebrow">SUNNYBROOK FARM</p><h2 id="adminTitle">Quản trị nông trại</h2><p class="adminMessage" role="status"></p><div class="adminBody"></div>`;
   document.body.append(dialog);
+  dialog.querySelector('.accountHeader')!.insertBefore(createLanguageSwitcher(), dialog.querySelector('.accountClose'));
   dialog.addEventListener('close', () => { dialog.remove(); onClose?.(); });
   dialog.querySelector<HTMLButtonElement>('.accountClose')!.onclick = () => dialog.close();
   dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });

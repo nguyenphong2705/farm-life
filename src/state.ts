@@ -22,7 +22,7 @@ export const PAD_COSTS: Record<string, number> = { east: 220, north: 460, barnya
 export const STRUCTURES: Record<StructureId, { name: string; icon: string; cost: number; unlock: number; cycle: number; output?: string }> = {
   coop: { name: 'Chuồng gà', icon: '🐔', cost: 260, unlock: 2, cycle: 22, output: 'egg' }, barn: { name: 'Chuồng bò', icon: '🐄', cost: 520, unlock: 3, cycle: 30, output: 'milk' },
   sheep: { name: 'Chuồng cừu', icon: '🐑', cost: 760, unlock: 4, cycle: 38, output: 'wool' }, bakery: { name: 'Lò bánh mì', icon: '🥐', cost: 900, unlock: 4, cycle: 35, output: 'cake' },
-  dairy: { name: 'Xưởng sữa', icon: '🧀', cost: 1100, unlock: 5, cycle: 42, output: 'cheese' }, stand: { name: 'S?p n?ng s?n', icon: '🛒', cost: 700, unlock: 3, cycle: 10 }
+  dairy: { name: 'Xưởng sữa', icon: '🧀', cost: 1100, unlock: 5, cycle: 42, output: 'cheese' }, stand: { name: 'Sạp nông sản', icon: '🛒', cost: 700, unlock: 3, cycle: 10 }
 };
 
 const KEY = 'sunnybrook-farm-save-v1';

@@ -1,10 +1,12 @@
 import './styles.css';
 import { createClient } from '@supabase/supabase-js';
 import { openAdmin } from './components/admin';
+import { startTranslations } from './i18n';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 const message = document.querySelector<HTMLElement>('#admin-loading')!;
+startTranslations();
 
 if (!url || !key) {
   message.textContent = 'Chưa cấu hình Supabase cho trang quản trị.';
