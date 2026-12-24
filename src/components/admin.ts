@@ -25,11 +25,28 @@ export async function openAdmin(onLogin: (email: string, password: string) => Pr
   if (sessionError) { message.textContent = 'Không thể kiểm tra phiên đăng nhập. Vui lòng tải lại trang.'; return; }
   const check = sessionData.session ? await supabase.rpc('farm_is_admin') : { data: false, error: null };
   if (!dialog.isConnected) return;
-  if (check.error) { message.textContent = 'Không kiểm tra được quyền quản trị. Hãy cài migration Supabase và thử lại.'; return; }
+  if (check.error) { message.textContent = 'Không kiểm tra được quyền quản trị. Hãy kiểm tra migration, kết nối và cấu hình Supabase trên Vercel.'; return; }
   if (!check.data) {
-    message.textContent = 'Đăng nhập bằng email của tài khoản quản trị.';
+    message.textContent = sessionData.session
+      ? 'Tài khoản đã đăng nhập nhưng chưa được cấp quyền quản trị. Hãy cấp quyền trong Supabase hoặc đăng nhập tài khoản khác.'
+      : 'Đăng nhập bằng email và mật khẩu đã tạo trong Supabase Authentication.';
     body.innerHTML = `<form class="adminLogin"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label><button class="accountPrimary">Đăng nhập quản trị</button></form>`;
-    body.querySelector<HTMLFormElement>('form')!.onsubmit = async e => { e.preventDefault(); const form = e.currentTarget as HTMLFormElement; const fields = new FormData(form); const button = form.querySelector('button')!; button.disabled = true; try { await onLogin(String(fields.get('email')), String(fields.get('password'))); } catch { message.textContent = 'Không thể đăng nhập. Hãy kiểm tra tài khoản và mật khẩu.'; button.disabled = false; } };
+    body.querySelector<HTMLFormElement>('form')!.onsubmit = async e => {
+      e.preventDefault();
+      const form = e.currentTarget as HTMLFormElement;
+      const fields = new FormData(form);
+      const button = form.querySelector('button')!;
+      button.disabled = true;
+      try { await onLogin(String(fields.get('email')).trim(), String(fields.get('password'))); }
+      catch (error) {
+        const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+        if (code === 'invalid_credentials') message.textContent = 'Email hoặc mật khẩu không đúng. Tài khoản cần được tạo trong Supabase Authentication.';
+        else if (code === 'email_not_confirmed') message.textContent = 'Email chưa được xác nhận trong Supabase Authentication.';
+        else if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit') message.textContent = 'Đã thử quá nhiều lần. Vui lòng đợi rồi thử lại.';
+        else message.textContent = 'Không thể đăng nhập. Kiểm tra kết nối và cấu hình Supabase, rồi thử lại.';
+        button.disabled = false;
+      }
+    };
     return;
   }
   message.textContent = 'Quản lý mã khuyến mãi và xem thông tin người chơi.';
