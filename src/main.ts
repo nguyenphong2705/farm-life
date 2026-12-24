@@ -7,6 +7,7 @@ import { googleAuth, initializeAuth, getOrCreateSession, isCloud, supabase } fro
 import type { User } from '@supabase/supabase-js';
 import { openAdmin } from './components/admin';
 import { createLanguageSwitcher, startTranslations } from './i18n';
+import { cellStatus, type Selection } from './placement';
 
 const app=document.querySelector('#app')!; app.innerHTML=`<main class="shell"><header><div class="brand"><div class="logo">☀️</div><div><h1>Sunnybrook <span>Farm</span></h1><p>TYCOON VALLEY · VÙNG ĐẤT MÙA HÈ</p></div></div><div class="topStats"><div><small>TIỀN MẶT</small><b id="money">$180</b></div><div><small>CẤP ĐỘ</small><b id="level">LV. 1</b><em id="xp">0 / 100 XP</em></div><div><small>KHO HÀNG</small><b id="storage">0 / 30</b></div><button id="sound" class="iconBtn">🔊</button></div></header><section class="game"><canvas id="gameCanvas"></canvas><div class="toast" id="toast"></div><div class="tip" id="tip"><strong>🌱 Chào mừng, nông dân!</strong><br>Nhấn vào giếng nước rồi nhấn vào ô đất để trồng trọt.</div><div class="zoom"><button id="zoomIn">＋</button><button id="zoomOut">−</button><button id="resetView">⌖</button></div></section><footer><div class="actionGroup"><button class="primary" id="shop">🛍 Cửa hàng</button><button id="build">🔨 Xây dựng</button><button id="orders">📋 Đơn hàng <i>3</i></button></div><div class="actionGroup"><button id="hire">👩‍🌾 Thuê nông dân</button><button id="pan">⛶ Toàn cảnh</button></div></footer><aside class="panel" id="panel"></aside></main>`;
 const header=document.querySelector('header')!; new ResizeObserver(()=>document.querySelector<HTMLElement>('.shell')!.style.setProperty('--header-height', `${header.getBoundingClientRect().height}px`)).observe(header);
@@ -111,6 +112,21 @@ function build(id:StructureId){const s=STRUCTURES[id];if(state.money<s.cost)retu
 function unlock(id:string){const cost=PAD_COSTS[id];if(state.money<cost)return toast('Bệ này cần thêm vốn đầu tư.');state.money-=cost;state.unlockedPads.push(id);state.plots.filter(p=>!p.unlocked).slice(0,id==='east'?2:4).forEach(p=>p.unlocked=true);beep('unlock');toast('✨ Khu đất mới đã được mở khóa!');openPanel('build');updateHud();}
 function claim(id:number){const o=state.orders.find(x=>x.id===id);if(!o||!takeItems(state,o.needs))return toast('Kho chưa đủ nông sản cho đơn này.');state.money+=o.reward;addXp(state,o.xp);state.orders=state.orders.filter(x=>x.id!==id);toast(`Đơn hàng hoàn thành! +${money(o.reward)}`);beep('coin');openPanel('orders');updateHud();}
 let movingStructure: StructureId | null = null;
+let arranging = false;
+let selectedObject: Selection | null = null;
+const arrangeControls = document.createElement('div');
+arrangeControls.className = 'arrangeControls';
+arrangeControls.innerHTML = `<button type="button" class="arrangeToggle" aria-pressed="false">↔ Sắp xếp</button><div class="arrangeHelp" hidden><strong>Sắp xếp nông trại</strong><p class="arrangeStep"></p><div class="legend"><span><i class="free"></i>Trống · đặt được</span><span><i class="locked"></i>Chưa mở khóa</span><span><i class="occupied"></i>Đã chiếm · không đặt được</span></div><button type="button" class="arrangeCancel">Đóng sắp xếp</button></div>`;
+document.querySelector('.game')!.append(arrangeControls);
+function updateArrange() {
+  renderer.arranging=arranging; renderer.selection=selectedObject;
+  const toggle=arrangeControls.querySelector<HTMLButtonElement>('.arrangeToggle')!;
+  toggle.setAttribute('aria-pressed',String(arranging));
+  arrangeControls.querySelector<HTMLElement>('.arrangeHelp')!.hidden=!arranging;
+  arrangeControls.querySelector<HTMLElement>('.arrangeStep')!.textContent=selectedObject ? 'Đã chọn vật thể. Nhấn ô xanh để đặt; nhấn vật thể khác để đổi lựa chọn.' : 'Nhấn chuồng, công trình hoặc ô ruộng đã mở để chọn.';
+}
+arrangeControls.querySelector<HTMLButtonElement>('.arrangeToggle')!.onclick=()=>{arranging=!arranging;selectedObject=null;movingStructure=null;heldWater=false;updateArrange();updateGuide();};
+arrangeControls.querySelector<HTMLButtonElement>('.arrangeCancel')!.onclick=()=>{arranging=false;selectedObject=null;updateArrange();};
 function updateGuide() {
   const tip = el('tip');
   tip.replaceChildren();
@@ -126,8 +142,27 @@ function updateGuide() {
   }
 }
 function cancelMove() { movingStructure = null; updateGuide(); toast('Đã hủy di chuyển.'); }
-window.addEventListener('keydown', e => { if (e.key === 'Escape' && movingStructure) cancelMove(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && arranging) { arranging=false; selectedObject=null; updateArrange(); } else if (e.key === 'Escape' && movingStructure) cancelMove(); });
 function clickGame(e:MouseEvent){const r=canvas.getBoundingClientRect();
+  if (arranging) {
+    const hit=renderer.hit(e.clientX-r.left,e.clientY-r.top,cam,state);
+    const point=renderer.ground(e.clientX-r.left,e.clientY-r.top,cam);
+    if (!point) return;
+    const x=Math.round(point.x), y=Math.round(point.y);
+    const status=cellStatus(state,x,y,selectedObject);
+    if (selectedObject && status==='free') {
+      const object=selectedObject.kind==='plot' ? state.plots.find(p=>p.id===selectedObject!.id) : state.structures.find(s=>s.id===selectedObject!.id);
+      if (object) { object.x=x; object.y=y; sync.changed(); toast('Đã di chuyển thành công.'); }
+      selectedObject=null; updateArrange(); return;
+    }
+    if (hit?.kind==='plot') {
+      const plot=state.plots.find(p=>p.id===Number(hit.id));
+      if (!plot?.unlocked) { toast('Ô ruộng này chưa mở khóa.'); return; }
+      selectedObject={kind:'plot',id:plot.id}; updateArrange(); return;
+    }
+    if (hit?.kind==='structure') { selectedObject={kind:'structure',id:hit.id as StructureId}; updateArrange(); return; }
+    toast(status==='locked'?'Ô này chưa mở khóa.':'Ô này không thể đặt vật thể.'); return;
+  }
   if (movingStructure) {
     const point=renderer.ground(e.clientX-r.left,e.clientY-r.top,cam);
     if(!point)return;
@@ -137,7 +172,7 @@ function clickGame(e:MouseEvent){const r=canvas.getBoundingClientRect();
     const building=state.structures.find(s=>s.id===movingStructure && s.unlocked);
     if(building){building.x=x;building.y=y;sync.changed();toast(`Đã di chuyển ${STRUCTURES[building.id].name}.`);} movingStructure=null;updateGuide();return;
   }
-  const hit=renderer.hit(e.clientX-r.left,e.clientY-r.top,cam,state);if(!hit)return; if(hit.kind==='structure'){movingStructure=hit.id as StructureId;updateGuide();toast('Chọn ô đất trống để di chuyển công trình. Nhấn Esc để hủy.');return;} if(hit.kind==='pad'){unlock(hit.id as string);return;} if(hit.kind==='well'){state.water=state.maxWater;heldWater=true;updateGuide();toast('💧 Đã lấy đầy nước — chọn một ô cây để tưới.');beep('water');updateHud();return;} if(hit.kind==='plot'){const plot=state.plots[Number(hit.id)];if(!plot.unlocked){toast('Ô đất chưa mở. Vào Xây dựng để mở rộng.');return;}renderer.moveTo(plot.x,plot.y);const status=statusOf(plot,Date.now());if(status==='ready'){const crop=CROPS[plot.crop!];giveItem(state,plot.crop!,1);state.money+=crop.sell;addXp(state,crop.xp);plot.crop=undefined;plot.watered=false;toast(`${crop.icon} Thu hoạch thành công! +${money(crop.sell)}`);beep('harvest');}else if(!plot.crop){if(!selectedCrop)return;if(state.money<CROPS[selectedCrop].seed)return toast('Không đủ tiền mua hạt giống.');state.money-=CROPS[selectedCrop].seed;plot.crop=selectedCrop;plot.plantedAt=Date.now();plot.watered=false;toast(`Đã gieo ${CROPS[selectedCrop].name}.`);}else if(heldWater&&!plot.watered){plot.watered=true;state.water--;heldWater=false;updateGuide();toast('💧 Tưới nước — cây lớn nhanh gấp đôi!');beep('water');}else toast('Cây đang lớn, hãy tưới nước để tăng tốc.'); updateHud();}}
+  const hit=renderer.hit(e.clientX-r.left,e.clientY-r.top,cam,state);if(!hit)return; if(hit.kind==='structure'){return;} if(hit.kind==='pad'){unlock(hit.id as string);return;} if(hit.kind==='well'){state.water=state.maxWater;heldWater=true;updateGuide();toast('💧 Đã lấy đầy nước — chọn một ô cây để tưới.');beep('water');updateHud();return;} if(hit.kind==='plot'){const plot=state.plots[Number(hit.id)];if(!plot.unlocked){toast('Ô đất chưa mở. Vào Xây dựng để mở rộng.');return;}renderer.moveTo(plot.x,plot.y);const status=statusOf(plot,Date.now());if(status==='ready'){const crop=CROPS[plot.crop!];giveItem(state,plot.crop!,1);state.money+=crop.sell;addXp(state,crop.xp);plot.crop=undefined;plot.watered=false;toast(`${crop.icon} Thu hoạch thành công! +${money(crop.sell)}`);beep('harvest');}else if(!plot.crop){if(!selectedCrop)return;if(state.money<CROPS[selectedCrop].seed)return toast('Không đủ tiền mua hạt giống.');state.money-=CROPS[selectedCrop].seed;plot.crop=selectedCrop;plot.plantedAt=Date.now();plot.watered=false;toast(`Đã gieo ${CROPS[selectedCrop].name}.`);}else if(heldWater&&!plot.watered){plot.watered=true;state.water--;heldWater=false;updateGuide();toast('💧 Tưới nước — cây lớn nhanh gấp đôi!');beep('water');}else toast('Cây đang lớn, hãy tưới nước để tăng tốc.'); updateHud();}}
 canvas.addEventListener('click',clickGame);canvas.addEventListener('pointerdown',e=>{dragging=true;lastPointer={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(dragging){cam.x+=e.clientX-lastPointer.x;cam.y+=e.clientY-lastPointer.y;lastPointer={x:e.clientX,y:e.clientY}}});canvas.addEventListener('pointerup',()=>dragging=false);el('zoomIn').onclick=()=>cam.zoom=Math.min(1.5,cam.zoom+.1);el('zoomOut').onclick=()=>cam.zoom=Math.max(.7,cam.zoom-.1);el('resetView').onclick=()=>cam={x:0,y:0,zoom:1};el('shop').onclick=()=>openPanel('shop');el('build').onclick=()=>openPanel('build');el('orders').onclick=()=>openPanel('orders');el('sound').onclick=()=>{state.sound=!state.sound;updateHud()};el('pan').onclick=()=>{cam.zoom=cam.zoom<1.2?1.35:1;toast('Dùng kéo chuột để xem toàn cảnh.');};el('hire').onclick=()=>{if(state.hired)return toast('Nông dân đang làm việc hết mình!');if(state.money<480)return toast('Thuê nông dân cần $480.');state.money-=480;state.hired=true;toast('👩‍🌾 Nông dân AI đã gia nhập đội!');updateHud();};
 let last=performance.now();function loop(t:number){const dt=Math.min(1,(t-last)/1000);last=t; const wallNow=Date.now(); if(!redeeming){if(state.hired){state.plots.forEach(p=>{if(p.crop&&p.watered===false&&state.water>0&&Math.random()<dt*.03){p.watered=true;state.water--;}});state.plots.forEach(p=>{if(p.crop&&statusOf(p,wallNow)==='ready'){const crop=CROPS[p.crop];giveItem(state,p.crop,1);state.money+=crop.sell;addXp(state,crop.xp);p.crop=undefined;p.watered=false;}})} state.structures.filter(s=>s.unlocked).forEach(s=>{const info=STRUCTURES[s.id];s.timer+=dt;if(s.timer>=info.cycle){s.timer=0;if(info.output&&s.id!=='stand')giveItem(state,info.output,1);if(s.id==='stand'){const keys=Object.keys(state.inventory);keys.forEach(k=>{if(state.inventory[k]>0){state.inventory[k]--;state.money+=(CROPS[k as CropId]?.sell||36)*.8;}})}}});}renderer.draw(state,cam,wallNow);requestAnimationFrame(loop)}
 setInterval(()=>{if(authReady&&!redeeming)updateHud()},5000);
