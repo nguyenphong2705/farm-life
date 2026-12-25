@@ -42,6 +42,55 @@ export function cellStatus(state: GameState, x:number, y:number, selected:Select
   return 'free';
 }
 
+export interface FenceCorner { id:string; x:number; y:number; horizontal?:{x:number;y:number;length:number}; vertical?:{x:number;y:number;length:number}; owner:number; }
+// Join adjacent perpendicular fence sections without changing the saved layout.
+export function getFenceCorners(state:GameState):FenceCorner[] {
+  const fences=state.decorations.filter(d=>d.kind==='fence');
+  const cells=new Map(fences.map(f=>[`${f.x},${f.y}`,f]));
+  const corners:FenceCorner[]=[];
+  for(const horizontal of fences){
+    if(Math.abs(horizontal.rotation||0)%2!==0)continue;
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+      if(dx===0&&dy===0)continue;
+      const vertical=cells.get(`${horizontal.x+dx},${horizontal.y+dy}`);
+      if(!vertical||Math.abs(vertical.rotation||0)%2!==1)continue;
+      const x=vertical.x,y=horizontal.y;
+      const owner:Selection|null=x===horizontal.x&&y===horizontal.y?{kind:'decoration',id:horizontal.id}:x===vertical.x&&y===vertical.y?{kind:'decoration',id:vertical.id}:null;
+      if(cellStatus(state,x,y,owner)!=='free')continue;
+      const hLength=Math.max(0,Math.abs(x-horizontal.x)-.49),vLength=Math.max(0,Math.abs(y-vertical.y)-.49);
+      if(!hLength&&!vLength)continue;
+      corners.push({id:`${horizontal.id}:${vertical.id}`,x,y,owner:horizontal.id,
+        horizontal:hLength?{x:horizontal.x+Math.sign(x-horizontal.x)*(.49+hLength/2),y:horizontal.y,length:hLength}:undefined,
+        vertical:vLength?{x:vertical.x,y:vertical.y+Math.sign(y-vertical.y)*(.49+vLength/2),length:vLength}:undefined});
+    }
+  }
+  return corners;
+}
+
+// A turn at a section's midpoint should end there, unless the fence continues
+// on both sides (a deliberate T junction). Keep the saved sections intact.
+export function getFenceTrims(state:GameState,corners:FenceCorner[]):Map<number,{offset:number;scale:number}> {
+  const fences=state.decorations.filter(d=>d.kind==='fence');
+  const cells=new Map(fences.map(f=>[`${f.x},${f.y}`,f]));
+  const junctions=new Set(corners.map(c=>`${c.x},${c.y}`));
+  const trims=new Map<number,{offset:number;scale:number}>();
+  for(const fence of fences){
+    const vertical=Math.abs(fence.rotation||0)%2===1;
+    if(!junctions.has(`${fence.x},${fence.y}`))continue;
+    const aligned=(direction:number)=>{
+      const other=cells.get(`${fence.x+(vertical?0:direction)},${fence.y+(vertical?direction:0)}`);
+      return !!other&&(Math.abs(other.rotation||0)%2===Number(vertical));
+    };
+    const negative=aligned(-1),positive=aligned(1);
+    if(negative===positive)continue;
+    // Positive local X points toward negative world Z after a 90° rotation.
+    const rotation=((fence.rotation||0)%4+4)%4;
+    const localDirection=(positive?1:-1)*([1,-1,-1,1][rotation]);
+    trims.set(fence.id,{offset:localDirection*.245,scale:.5});
+  }
+  return trims;
+}
+
 // The stream runs between x=-2 and x=-1. Both banks must be unlocked and clear.
 export function bridgeStatus(state:GameState,x:number,y:number,kind:BridgeKind):CellStatus {
   if ((x!==-2 && x!==-1) || !Number.isInteger(y)) return 'occupied';

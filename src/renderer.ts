@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { FarmScene, type SceneBridge } from './scene/FarmScene';
 import type { BridgeKind, GameState } from './state';
 import type { Selection } from './placement';
-export interface Camera {x:number;y:number;zoom:number}
+import type { CameraState } from './camera';
+export type Camera = CameraState;
 export class Renderer {
   player={x:2.1,y:2.7,tx:2.1,ty:2.7}; tile=72; origin={x:450,y:118}; root:Root; bridge:SceneBridge|null=null; lastRender=0; visualKey=''; canvas:HTMLCanvasElement;
   arranging = false; bridgeMode: BridgeKind | null = null; selection: Selection | null = null; preview: {x:number;y:number}|null=null;

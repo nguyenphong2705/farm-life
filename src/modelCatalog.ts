@@ -1,10 +1,15 @@
-﻿export type ModelGroup = 'buildings' | 'animals' | 'plants' | 'products' | 'landscape';
+﻿export type ModelGroup = 'buildings' | 'animals' | 'plants' | 'products' | 'landscape' | 'vehicles';
 export const MODEL_GROUPS: Record<ModelGroup,string> = {
-  buildings:'Nhà & công trình', animals:'Vật nuôi & nhân vật', plants:'Cây trồng & cây cối', products:'Nông sản & thực phẩm', landscape:'Cầu, bến & cảnh quan'
+  vehicles:'Xe nông nghiệp', buildings:'Nhà & công trình', animals:'Vật nuôi & nhân vật', plants:'Cây trồng & cây cối', products:'Nông sản & thực phẩm', landscape:'Cầu, bến & cảnh quan'
 };
 export interface ModelCatalogItem { name:string; file:string; group:ModelGroup; cost:number; width:number; height:number; animate?:boolean; scaleY?:number; }
 // These are placeable decorative copies. Functional farms and structures use their own menus.
 export const MODEL_CATALOG = {
+  forge:{name:'Lò rèn',file:'forge.glb',group:'buildings',cost:240,width:1.4,height:1.6},
+  purple_flowers:{name:'Bụi hoa tím nhỏ',file:'flower-purple.glb',group:'plants',cost:35,width:.75,height:.65},
+  yellow_flowers:{name:'Bụi hoa vàng nhỏ',file:'flower-yellow.glb',group:'plants',cost:35,width:.75,height:.65},
+  pink_flowers:{name:'Bụi hoa hồng nhỏ',file:'flower-pink.glb',group:'plants',cost:35,width:.75,height:.65},
+  tractor:{name:'Máy cày',file:'tractor.glb',group:'vehicles',cost:300,width:1.35,height:1.1},
   hotel:{name:'Khách sạn Hostel',file:'hotel.glb',group:'buildings',cost:350,width:1.7,height:1.2},
   town_house:{name:'Nhà phố',file:'town-house.glb',group:'buildings',cost:180,width:1.2,height:1.5},
   large_house:{name:'Nhà lớn',file:'house-large.glb',group:'buildings',cost:240,width:1.45,height:1.7},
@@ -41,6 +46,8 @@ export const MODEL_CATALOG = {
   dock:{name:'Bến thuyền',file:'docks.glb',group:'landscape',cost:150,width:1.4,height:.9},
   sailboat:{name:'Thuyền buồm',file:'sail-ship.glb',group:'landscape',cost:200,width:1.4,height:1.4},
   mountain:{name:'Dãy núi',file:'mountains.glb',group:'landscape',cost:200,width:1.6,height:1.5},
+  valley_terrain:{name:'Thung lũng núi',file:'valley-terrain.glb',group:'landscape',cost:300,width:1.6,height:1.5},
+  waterfall:{name:'Thác nước',file:'waterfall.glb',group:'landscape',cost:200,width:1.4,height:1.2},
   straight_path:{name:'Đường thẳng',file:'path-straight.glb',group:'landscape',cost:25,width:.98,height:.2},
   fence:{name:'Hàng rào gỗ',file:'fence.glb',group:'landscape',cost:35,width:.98,height:.25,scaleY:2.2}
 } as const satisfies Record<string,ModelCatalogItem>;

@@ -40,3 +40,5 @@ header {
 .workerCard{display:grid;gap:5px;margin:10px 0;padding:12px;background:#fff9eb;border:1px solid #ead9b7;border-radius:12px}.workerCard small{color:#6f7c68;line-height:1.4}.workerCard .padBuy{margin-top:4px}.workerCard .padBuy:disabled,#workerSpeed:disabled{opacity:.5;cursor:not-allowed}
 
 .modelCatalogGroup{margin-top:8px;padding:9px 10px;background:#fff9eb;border:1px solid #ead9b7;border-radius:10px}.modelCatalogGroup summary{cursor:pointer;font-weight:700;color:#31563c}.modelCatalogGroup .padBuy{font-size:11px}
+
+.cameraHelp{position:absolute;top:16px;left:20px;z-index:2;padding:7px 10px;border-radius:9px;background:rgba(23,63,48,.84);color:#fff6df;font-size:11px;pointer-events:none}.game #gameCanvas:focus-visible{outline:2px solid #f5c95a;outline-offset:-2px}@media(max-width:700px){.cameraHelp{display:none}}
