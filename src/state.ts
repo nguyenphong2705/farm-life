@@ -28,6 +28,7 @@ export const WORKER_ROLES: WorkerRole[] = ['farm', 'livestock', 'bakery', 'dairy
 export interface Sprinkler { id: number; x: number; y: number; }
 export interface BoatOrder { needs: Order['needs']; reward: number; xp: number; expiresAt: number; }
 export interface GameState {
+  village?: { trainClaimedCycle:number; artisan:{recipe:string;readyAt:number}[]; questDay:string; questsClaimed:string[] };
   buildingLevels: { well: number; storage: number }; sprinklers: Sprinkler[]; workers: WorkerRole[]; workerCrop: CropId; workerContracts: Partial<Record<WorkerRole, number>>; boatOrder: BoatOrder | null; nextBoatAt: number; weather: { effects: boolean }; productionQueues: Partial<Record<'bakery'|'dairy', number[]>>;
   unlockedZones: ZoneId[]; obstacles: Obstacle[]; resources: { wood: number; stone: number }; decorations: Decoration[]; bridges: Bridge[]; waterFacilities: WaterFacility[]; houses: House[]; modelDecorations: ModelDecoration[];
   money: number; xp: number; level: number; water: number; maxWater: number; storage: number; maxStorage: number;

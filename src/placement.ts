@@ -10,11 +10,19 @@ export function zoneAt(x:number,y:number) {
   if (x>=0 && x<=9 && y>=0 && y<=8) return 'center';
   if (x>=0 && x<=9 && y>=-9 && y<=-1) return 'north_orchard';
   if (x>=0 && x<=9 && y>=9 && y<=17) return 'south_dock';
+  // Expanded outskirts inherit the adjacent existing zone and its unlock state.
+  if (x>=-24 && x<=23 && y>=-20 && y<=28) {
+    if (y < -14) return 'north_highlands';
+    if (y > 22) return 'south_meadow';
+    if (x < -18) return 'west_meadow';
+    if (x > 17) return 'east_hills';
+  }
   return null;
 }
 export type CellStatus = 'free' | 'locked' | 'occupied';
 
 function cellStatusSingle(state: GameState, x: number, y: number, selected: Selection | null): CellStatus {
+  if (x===-2 || x===-1) return 'occupied';
   const zone = zoneAt(x,y); if (!zone) return 'occupied'; if (!state.unlockedZones.includes(zone)) return 'locked';
   if (state.modelDecorations.some(d=>!(selected?.kind==='modelDecoration'&&selected.id===d.id)&&Math.hypot(d.x-x,d.y-y)<1)) return 'occupied';
   if (state.houses.some(h=>!(selected?.kind==='house'&&selected.id===h.id)&&Math.hypot(h.x-x,h.y-y)<1.2)) return 'occupied';

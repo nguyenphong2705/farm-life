@@ -42,3 +42,7 @@ header {
 .modelCatalogGroup{margin-top:8px;padding:9px 10px;background:#fff9eb;border:1px solid #ead9b7;border-radius:10px}.modelCatalogGroup summary{cursor:pointer;font-weight:700;color:#31563c}.modelCatalogGroup .padBuy{font-size:11px}
 
 .cameraHelp{position:absolute;top:16px;left:20px;z-index:2;padding:7px 10px;border-radius:9px;background:rgba(23,63,48,.84);color:#fff6df;font-size:11px;pointer-events:none}.game #gameCanvas:focus-visible{outline:2px solid #f5c95a;outline-offset:-2px}@media(max-width:700px){.cameraHelp{display:none}}
+.batchBar { position:absolute; z-index:20; left:50%; bottom:18px; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:8px; background:#173d2e; color:#fff4cf; border:1px solid #82aa85; border-radius:12px; box-shadow:0 5px 18px #0005; white-space:nowrap; }
+.batchBar[hidden] { display:none; }
+.batchBar button { cursor:pointer; padding:8px; border:1px solid #8bad89; border-radius:7px; background:#28553d; color:#fff4cf; }
+.batchInfo { color:#ffdc75; }
