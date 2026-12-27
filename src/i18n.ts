@@ -2,8 +2,38 @@ export type Language = 'vi' | 'en';
 const KEY = 'sunnybrook-language';
 export const language: Language = localStorage.getItem(KEY) === 'en' ? 'en' : 'vi';
 
+export const cinematicLabels = {
+  vi: {
+    graphicsPreset: 'Chất lượng đồ họa', presetUltra: 'Điện ảnh (Ultra)', presetHigh: 'Cao (High)', presetPerformance: 'Mượt (Performance)',
+    moodLabel: 'Ánh sáng phim', moodDawn: 'Sương sớm bình minh', moodGoldenHour: 'Nắng chiều Golden Hour', moodSunset: 'Hoàng hôn rực lửa', moodMoonlight: 'Đêm trăng thung lũng',
+    cameraMode: 'Góc máy', camCinematic: 'Điện ảnh', camTopDown: 'Xây dựng (Trên cao)', camFollow: 'Theo sát', camPhoto: 'Chụp ảnh (DoF)',
+  },
+  en: {
+    graphicsPreset: 'Graphics Quality', presetUltra: 'Cinema Ultra', presetHigh: 'High', presetPerformance: 'Performance',
+    moodLabel: 'Cinematic Mood', moodDawn: 'Alpine Dawn Mist', moodGoldenHour: 'Golden Hour', moodSunset: 'Alpenglow Sunset', moodMoonlight: 'Moonlit Valley',
+    cameraMode: 'Camera Lens', camCinematic: 'Cinematic', camTopDown: 'Build (Top-Down)', camFollow: 'Follow', camPhoto: 'Photo Mode (DoF)',
+  },
+} as const;
+
+export function cinematicText(key: keyof typeof cinematicLabels.vi): string {
+  return cinematicLabels[language][key];
+}
+
 // Vietnamese is the source language; translation never changes player data.
 const translations: Record<string, string> = {
+  'Chất lượng đồ họa': 'Graphics Quality',
+  'Điện ảnh (Ultra)': 'Cinema Ultra',
+  'Cao (High)': 'High',
+  'Mượt (Performance)': 'Performance',
+  'Ánh sáng phim': 'Cinematic Mood',
+  'Sương sớm bình minh': 'Alpine Dawn Mist',
+  'Nắng chiều Golden Hour': 'Golden Hour',
+  'Hoàng hôn rực lửa': 'Alpenglow Sunset',
+  'Đêm trăng thung lũng': 'Moonlit Valley',
+  'Góc máy': 'Camera Lens',
+  'Xây dựng (Trên cao)': 'Build (Top-Down)',
+  'Chụp ảnh (DoF)': 'Photo Mode (DoF)',
+  'Chế độ máy ảnh': 'Camera mode', 'Điện ảnh': 'Cinematic', 'Xây dựng (nhìn từ trên)': 'Build (top down)', 'Theo sát': 'Follow', 'Chế độ chụp ảnh': 'Photo mode', 'Thoát chế độ chụp ảnh': 'Exit photo mode',
   'TỰ ĐỘNG HÓA · LV. 5': 'AUTOMATION · LV. 5', 'Thuê nhân công': 'Hire workers', 'Phí $50/người/ngày (24 giờ thực), trả trước và tự gia hạn. Khi không đủ tiền, nhân công sẽ dừng làm việc. Tự động ngoại tuyến tối đa 24 giờ; sau đó nhân công dừng khi hết hạn đã trả.': '$50 per worker per real 24-hour day, paid in advance and renewed automatically. Workers stop when funds run out. Offline work is limited to 24 hours; afterward workers stop when their paid term expires.', 'Đạt cấp 5 để mở tính năng tự động.': 'Reach level 5 to unlock automation.', 'Nông dân trồng trọt': 'Crop farmer', 'Gieo hạt, lấy nước, tưới và thu hoạch': 'Plants, refills water, waters and harvests', 'Công nhân chăn nuôi': 'Livestock worker', 'Chăm sóc chuồng gà, bò, cừu · thêm sản phẩm': 'Tends chickens, cows and sheep · extra products', 'Công nhân lò bánh mì': 'Bakery worker', 'Tự xếp hàng chờ bánh mì': 'Automatically queues bakery production', 'Công nhân xưởng sữa': 'Dairy worker', 'Tự xếp hàng chờ phô mai': 'Automatically queues cheese production', 'Đã trả đến:': 'Paid until:', 'Ngừng thuê': 'Dismiss', 'Thuê · $50/ngày': 'Hire · $50/day', 'Cần $50 để thuê nhân công.': 'Hiring a worker costs $50.',
   'Vòi phun nước': 'Sprinkler', 'Thời tiết': 'Weather', 'Giếng nước': 'Water well', 'Kho hàng': 'Storage', 'CÔNG TRÌNH': 'BUILDING', 'Dung tích +5': 'Capacity +5', 'Sức chứa +15': 'Capacity +15', 'Thời gian chu kỳ giảm 15% mỗi cấp': 'Cycle time reduced by 15% per level', 'Đã đạt cấp tối đa': 'Maximum level reached', 'Nâng cấp': 'Upgrade', 'Không đủ tiền hoặc nguyên liệu.': 'Not enough money or materials.', 'Hàng chờ đã đầy.': 'Queue is full.', 'Hàng chờ': 'Queue', 'Thêm vào hàng chờ': 'Add to queue', 'Tưới & Gieo': 'Water & plant', 'Thu hoạch': 'Harvest', 'Quản lý xưởng & Chuồng thú': 'Manage workshops & animals', 'ĐÃ THUÊ': 'HIRED', 'Tốc độ': 'Speed', 'Thuyền VIP': 'VIP boat', 'Giao thuyền VIP': 'Deliver VIP boat', 'Thuyền đã rời bến.': 'The boat has departed.', 'Đã giao đơn thuyền VIP!': 'VIP order delivered!', 'phút': 'minutes', 'Đã bật hiệu ứng thời tiết.': 'Weather effects enabled.', 'Đã tắt hiệu ứng thời tiết.': 'Weather effects disabled.', 'Sự kiện': 'Events', 'Nhân đôi XP': 'Double XP', 'Giảm 25% giá nâng cấp': '25% upgrade discount', 'Lưu sự kiện': 'Save events', 'Đã cập nhật sự kiện.': 'Events updated.', 'Không thể cập nhật sự kiện.': 'Could not update events.', 'Không thể tải sự kiện. Hãy cài migration sự kiện.': 'Could not load events. Apply the events migration.',
   '↑↓←→ Xoay góc nhìn · Giữ Space + kéo chuột': '↑↓←→ Rotate view · Hold Space and drag', 'Phóng to': 'Zoom in', 'Thu nhỏ': 'Zoom out', 'Đặt lại góc nhìn': 'Reset view', 'Bản đồ nông trại': 'Farm map',

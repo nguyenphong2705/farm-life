@@ -46,3 +46,9 @@ header {
 .batchBar[hidden] { display:none; }
 .batchBar button { cursor:pointer; padding:8px; border:1px solid #8bad89; border-radius:7px; background:#28553d; color:#fff4cf; }
 .batchInfo { color:#ffdc75; }
+.cameraModes{position:absolute;top:14px;right:14px;z-index:4;display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;max-width:65%}
+.cameraModes button{padding:7px 9px;border:1px solid #91bb93;border-radius:8px;background:#194132e8;color:#fff4d8;font-size:11px;font-weight:700}
+.cameraModes button[aria-pressed=true]{background:#edb94b;color:#293c25}
+body.photoMode .shell{grid-template-rows:0 1fr 0}
+body.photoMode header,body.photoMode footer,body.photoMode .tip,body.photoMode .toast,body.photoMode .zoom,body.photoMode .cameraHelp,body.photoMode .panel,body.photoMode .arrangeControls,body.photoMode .batchBar{visibility:hidden;pointer-events:none}
+body.photoMode .cameraModes button:not([data-mode=photo]){display:none}

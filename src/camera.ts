@@ -1,13 +1,13 @@
 ﻿export interface CameraState { x:number; y:number; zoom:number; yaw:number; pitch:number }
-const DEFAULT_YAW=Math.atan2(14,18);
-const DEFAULT_PITCH=Math.atan2(18,Math.hypot(14,18));
-export const MIN_ZOOM=.5;
+const DEFAULT_YAW=0;
+const DEFAULT_PITCH=38*Math.PI/180;
+export const MIN_ZOOM=.1;
 export const MAX_ZOOM=4;
-export function createCamera():CameraState {return {x:0,y:0,zoom:1,yaw:DEFAULT_YAW,pitch:DEFAULT_PITCH};}
+export function createCamera():CameraState {return {x:0,y:4,zoom:.14,yaw:DEFAULT_YAW,pitch:DEFAULT_PITCH};}
 export function zoomCamera(camera:CameraState,factor:number) {camera.zoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,camera.zoom*factor));}
 export function orbitCamera(camera:CameraState,yawDelta:number,pitchDelta:number) {
   camera.yaw+=yawDelta;
-  camera.pitch=Math.max(.7,Math.min(1.35,camera.pitch+pitchDelta));
+  camera.pitch=Math.max(.6,Math.min(1.54,camera.pitch+pitchDelta));
 }
 // Translate along the ground plane while keeping pointer motion screen-relative.
 export function panCamera(camera:CameraState,dx:number,dy:number) {

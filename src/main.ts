@@ -12,11 +12,38 @@ import { bridgeStatus, cellStatus, zoneAt, type Selection } from './placement';
 import { MODEL_CATALOG, MODEL_GROUPS, isModelKind, type ModelKind, type ModelGroup, type ModelCatalogItem } from './modelCatalog';
 import { editableItems, selectionKey, selectBetween, lineCells, groupPositions, validateGroup } from './batchEdit';
 import { ARTISAN_RECIPES, trainVisit, villageState, villageAppeal, type ArtisanRecipe } from './village';
+import type { CameraMode } from './graphics/CinematicCameraController';
 
 const app=document.querySelector('#app')!; app.innerHTML=`<main class="shell"><header><div class="brand"><div class="logo">☀️</div><div><h1>Thung lũng <span>Lauterbrunnen</span></h1><p>GOD VALLEY · THUNG LŨNG LAUTERBRUNEN</p></div></div><div class="topStats"><div><small>TIỀN MẶT</small><b id="money">$180</b></div><div><small>CẤP ĐỘ</small><b id="level">LV. 1</b><em id="xp">0 / 100 XP</em></div><div><small>KHO HÀNG</small><b id="storage">0 / 30</b></div><button id="sound" class="iconBtn">🔊</button></div></header><section class="game"><canvas id="gameCanvas"></canvas><div class="toast" id="toast"></div><div class="tip" id="tip"><strong>🌱 Chào mừng, nông dân!</strong><br>Nhấn vào giếng nước rồi nhấn vào ô đất để trồng trọt.</div><div class="cameraHelp">↑↓←→ Xoay góc nhìn · Giữ Space + kéo chuột</div><div class="zoom"><button id="zoomIn" title="Phóng to" aria-label="Phóng to">＋</button><button id="zoomOut" title="Thu nhỏ" aria-label="Thu nhỏ">−</button><button id="resetView" title="Đặt lại góc nhìn" aria-label="Đặt lại góc nhìn">⌖</button></div></section><footer><div class="actionGroup"><button class="primary" id="shop">🛍 Cửa hàng</button><button id="build">🔨 Xây dựng</button><button id="decorate">🌿 Trang trí</button><button id="orders">📋 Đơn hàng <i>3</i></button></div><div class="actionGroup"><button id="hire">👩‍🌾 Thuê nông dân</button><button id="pan">⛶ Toàn cảnh</button><button id="weather">☀ Thời tiết</button></div></footer><aside class="panel" id="panel"></aside></main>`;
 const header=document.querySelector('header')!; new ResizeObserver(()=>document.querySelector<HTMLElement>('.shell')!.style.setProperty('--header-height', `${header.getBoundingClientRect().height}px`)).observe(header);
 const state=loadGame(), canvas=document.querySelector('#gameCanvas') as HTMLCanvasElement, renderer=new Renderer(canvas); let cam:Camera=createCamera(); let panelMode='shop'; let selectedCrop:CropId=state.workerCrop; let heldWater=false; let dragging=false,orbiting=false,spaceHeld=false,lastPointer={x:0,y:0};
 canvas.tabIndex=0;canvas.setAttribute('aria-label','Bản đồ nông trại');
+const cameraModes=document.createElement('div');
+cameraModes.className='cameraModes';
+cameraModes.setAttribute('aria-label',tr('Chế độ máy ảnh'));
+const cameraModeNames:Record<CameraMode,string>={cinematic:'Điện ảnh',topDown:'Xây dựng (nhìn từ trên)',follow:'Theo sát',photo:'Chế độ chụp ảnh'};
+function setCameraMode(mode:CameraMode){
+  renderer.cameraMode=mode;
+  if(mode==='photo'){arranging=false;selectedObject=null;renderer.preview=null;updateArrange();}
+  if(mode==='cinematic') cam=createCamera();
+  else if(mode==='topDown') {cam=createCamera();cam.pitch=1.52;cam.zoom=.24;}
+  else if(mode==='follow') {cam=createCamera();cam.pitch=.7;cam.zoom=.6;}
+  else {cam.pitch=.65;cam.zoom=Math.max(cam.zoom,.2);}
+  document.body.classList.toggle('photoMode',mode==='photo');
+  cameraModes.querySelectorAll<HTMLButtonElement>('button').forEach(button=>{
+    const active=button.dataset.mode===mode;
+    button.setAttribute('aria-pressed',String(active));
+    if(button.dataset.mode==='photo')button.textContent=tr(active?'Thoát chế độ chụp ảnh':cameraModeNames.photo);
+  });
+}
+for(const mode of Object.keys(cameraModeNames) as CameraMode[]){
+  const button=document.createElement('button');button.type='button';button.dataset.mode=mode;
+  button.textContent=tr(cameraModeNames[mode]);button.setAttribute('aria-pressed',String(mode==='cinematic'));
+  button.onclick=()=>setCameraMode(mode==='photo'&&renderer.cameraMode==='photo'?'cinematic':mode);
+  cameraModes.append(button);
+}
+document.querySelector('.game')!.append(cameraModes);
+window.addEventListener('keydown',event=>{if(event.key==='Escape'&&renderer.cameraMode==='photo'){event.preventDefault();setCameraMode('cinematic');}});
 const sync = useFarmSync(state, () => { selectedCrop=state.workerCrop; updateHud(false); updateGuide(); });
 const authButton = document.createElement('button');
 authButton.className = 'authButton';
@@ -193,7 +220,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup',e=>{if(e.code==='Space')spaceHeld=false;});
 window.addEventListener('blur',()=>{spaceHeld=false;});
-function clickGame(e:MouseEvent){if(suppressClick){suppressClick=false;return;} const r=canvas.getBoundingClientRect();
+function clickGame(e:MouseEvent){if(renderer.cameraMode==='photo')return;if(suppressClick){suppressClick=false;return;} const r=canvas.getBoundingClientRect();
   if (arranging) {
     const hit=renderer.hit(e.clientX-r.left,e.clientY-r.top,cam,state);
     const point=renderer.ground(e.clientX-r.left,e.clientY-r.top,cam);
@@ -309,7 +336,7 @@ canvas.addEventListener('pointerup',e=>{
 });
 canvas.addEventListener('pointercancel',()=>{orbiting=false;dragging=false;dragCandidate=null;dragStart=null;dragMoved=false;renderer.preview=null;selectedObject=null;updateArrange();});
 canvas.addEventListener('wheel',e=>{if(e.deltaY===0)return;e.preventDefault();zoomCamera(cam,e.deltaY<0?1.15:1/1.15);},{passive:false});
-el('zoomIn').onclick=()=>zoomCamera(cam,1.25);el('zoomOut').onclick=()=>zoomCamera(cam,1/1.25);el('resetView').onclick=()=>cam=createCamera();el('shop').onclick=()=>openPanel('shop');el('build').onclick=()=>openPanel('build');el('decorate').onclick=()=>openPanel('decorate');el('orders').onclick=()=>openPanel('orders');el('sound').onclick=()=>{state.sound=!state.sound;updateHud()};el('pan').onclick=()=>{cam.zoom=cam.zoom>.7?.65:1;toast('Dùng kéo chuột để xem toàn cảnh.');};el('hire').onclick=workersPanel;el('weather').onclick=()=>{state.weather.effects=!state.weather.effects;updateHud();toast(state.weather.effects?'Đã bật hiệu ứng thời tiết.':'Đã tắt hiệu ứng thời tiết.');};document.querySelector('.topStats div:nth-child(3)')?.addEventListener('click',()=>buildingPanel('storage'));
+el('zoomIn').onclick=()=>zoomCamera(cam,1.25);el('zoomOut').onclick=()=>zoomCamera(cam,1/1.25);el('resetView').onclick=()=>cam=createCamera();el('shop').onclick=()=>openPanel('shop');el('build').onclick=()=>openPanel('build');el('decorate').onclick=()=>openPanel('decorate');el('orders').onclick=()=>openPanel('orders');el('sound').onclick=()=>{state.sound=!state.sound;updateHud()};el('pan').onclick=()=>{if(cam.zoom>.2){cam=createCamera();}else{cam.zoom=1;}toast('Dùng kéo chuột để xem toàn cảnh.');};el('hire').onclick=workersPanel;el('weather').onclick=()=>{state.weather.effects=!state.weather.effects;updateHud();toast(state.weather.effects?'Đã bật hiệu ứng thời tiết.':'Đã tắt hiệu ứng thời tiết.');};document.querySelector('.topStats div:nth-child(3)')?.addEventListener('click',()=>buildingPanel('storage'));
 let automationElapsed=0;let last=performance.now();function loop(t:number){const dt=Math.min(1,(t-last)/1000);last=t; const wallNow=Date.now(); if(!redeeming&&sync.isReady()){automationElapsed+=dt;if(automationElapsed>=Math.max(1,5/state.speedLevel)){automationElapsed=0;let changed=sync.isReady() && settleWorkerWages(state,wallNow);for(const id of ['bakery','dairy'] as const){const q=state.productionQueues[id]||[];while(q.length && q[0]<=wallNow && totalInventory(state)<state.maxStorage){giveItem(state,STRUCTURES[id].output!,1);q.shift();changed=true;}}if(state.level>=6||state.unlockedZones.includes('south_dock')){if(state.boatOrder&&state.boatOrder.expiresAt<=wallNow){state.boatOrder=null;state.nextBoatAt=wallNow+300000;changed=true;}if(!state.boatOrder&&wallNow>=state.nextBoatAt){state.boatOrder={needs:{carrot:8,corn:6,egg:4,milk:3},reward:1800,xp:250,expiresAt:wallNow+1800000};changed=true;}}if(sync.isReady()&&state.level>=5)for(const id of ['bakery','dairy'] as const){if(!state.workers.includes(id))continue;const building=state.structures.find(v=>v.id===id&&v.unlocked);if(!building)continue;const q=state.productionQueues[id] ||= [];if(q.length<5){q.push(Math.max(wallNow,q[q.length-1]||0)+STRUCTURES[id].cycle*1000*Math.pow(.85,building.level-1));changed=true;}}const raining=Math.floor(wallNow/180000)%3===1;for(const p of state.plots){if(p.unlocked&&p.crop&&!p.watered&&(raining||state.sprinklers.some(s=>Math.abs(s.x-p.x)<=1&&Math.abs(s.y-p.y)<=1))){p.watered=true;changed=true;}if(sync.isReady()&&state.level>=5&&state.workers.includes('farm')&&p.unlocked){if(p.crop&&!p.watered&&state.water<=0){state.water=state.maxWater;changed=true;}if(p.crop&&!p.watered&&state.water>0){p.watered=true;state.water--;changed=true;}else if(!p.crop&&state.money>=CROPS[selectedCrop].seed){state.money-=CROPS[selectedCrop].seed;p.crop=selectedCrop;p.plantedAt=wallNow;p.watered=false;changed=true;}}}if(changed)updateHud();}if(sync.isReady()&&state.level>=5&&state.workers.includes('farm')){state.plots.forEach(p=>{if(p.crop&&p.watered===false&&state.water>0&&Math.random()<dt*.03){p.watered=true;state.water--;}});state.plots.forEach(p=>{if(p.crop&&statusOf(p,wallNow)==='ready'&&totalInventory(state)<state.maxStorage){const crop=CROPS[p.crop];giveItem(state,p.crop,1);state.money+=crop.sell;addXp(state,crop.xp);p.crop=undefined;p.watered=false;sync.changed();}})} state.structures.filter(s=>s.unlocked).forEach(s=>{const info=STRUCTURES[s.id];if(s.id==='bakery'||s.id==='dairy')return;s.timer+=dt;if(s.timer>=info.cycle*Math.pow(.85,Math.max(0,s.level-1))){s.timer=0;if(s.id==='hostel'||s.id==='restaurant'||s.id==='fast_food')state.money+=(s.id==='hostel'?120:s.id==='restaurant'?180:90)*Math.max(1,s.level)*(1+Math.min(.5,villageAppeal(state)*.01))*((s.id==='hostel'||s.id==='restaurant')&&Math.floor(wallNow/180000)%3===0?1.25:1);if(info.output&&s.id!=='stand'){giveItem(state,info.output,1);if(sync.isReady()&&state.level>=5&&state.workers.includes('livestock')&&['coop','barn','sheep'].includes(s.id))giveItem(state,info.output,1);}if(s.id==='stand'){const keys=Object.keys(state.inventory);keys.forEach(k=>{if(state.inventory[k]>0){state.inventory[k]--;state.money+=(CROPS[k as CropId]?.sell||36)*.8;}})}sync.changed();}});}renderer.draw(state,cam,wallNow);requestAnimationFrame(loop)}
 setInterval(()=>{if(authReady&&!redeeming)updateHud(false)},5000);
 const villageButton=document.createElement('button');villageButton.textContent='🚂 Nhật ký thôn làng';document.querySelector('footer .actionGroup:last-child')?.append(villageButton);
