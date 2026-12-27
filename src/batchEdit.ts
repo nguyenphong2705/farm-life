@@ -15,11 +15,12 @@ export function editableItems(state:GameState):Item[] {
 export const selectionKey=(s:Selection)=>`${s.kind}:${s.id}`;
 export function selectBetween(items:Item[],start:Item,end:Item):Item[] {
   const same=(a:Item,b:Item)=>a.selection.kind===b.selection.kind && (a.selection.kind!=='decoration'||a.kind===b.kind);
-  if(start.x!==end.x&&start.y!==end.y)return items.filter(p=>same(p,start)&&p.x>=Math.min(start.x,end.x)&&p.x<=Math.max(start.x,end.x)&&p.y>=Math.min(start.y,end.y)&&p.y<=Math.max(start.y,end.y));
+  if(!same(start,end))return [start];
+  const rectangle=()=>items.filter(p=>same(p,start)&&p.x>=Math.min(start.x,end.x)&&p.x<=Math.max(start.x,end.x)&&p.y>=Math.min(start.y,end.y)&&p.y<=Math.max(start.y,end.y));
   const candidates=items.filter(p=>same(p,start)), byCell=new Map(candidates.map(p=>[`${p.x},${p.y}`,p]));
   const queue=[start], previous=new Map<string,string|null>([[`${start.x},${start.y}`,null]]);
   for(let i=0;i<queue.length;i++){const p=queue[i],key=`${p.x},${p.y}`;if(p.x===end.x&&p.y===end.y){const result:Item[]=[];let at:string|null=key;while(at){result.push(byCell.get(at)!);at=previous.get(at)??null;}return result.reverse();}for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const k=`${p.x+dx},${p.y+dy}`,next=byCell.get(k);if(next&&!previous.has(k)){previous.set(k,key);queue.push(next);}}}
-  return [start];
+  return rectangle();
 }
 export function lineCells(a:{x:number;y:number},b:{x:number;y:number}) {
   const result:{x:number;y:number}[]=[];let x=a.x,y=a.y;result.push({x,y});while(x!==b.x){x+=Math.sign(b.x-x);result.push({x,y});}while(y!==b.y){y+=Math.sign(b.y-y);result.push({x,y});}return result;
