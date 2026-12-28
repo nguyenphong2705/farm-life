@@ -6,7 +6,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
-export type GraphicsPreset = 'ultra' | 'high' | 'performance';
+export type GraphicsPreset = 'cinematic' | 'ultra' | 'high' | 'medium' | 'performance';
 
 export interface PresetConfig {
   maxPixelRatio: number;
@@ -17,9 +17,23 @@ export interface PresetConfig {
   enableGrain: boolean;
   terrainSegments: number;
   foliageDensity: number;
+  particleDensity: number;
+  waterSegments: number;
+  renderDistance: number;
 }
 
 export const GRAPHICS_PRESETS: Record<GraphicsPreset, PresetConfig> = {
+  cinematic: {
+    maxPixelRatio: 2,
+    shadowMapSize: 2048,
+    csmCascades: 3,
+    enableBloom: true,
+    enableGrading: true,
+    enableGrain: true,
+    terrainSegments: 280,
+    foliageDensity: 1.0,
+    particleDensity: 1, waterSegments: 140, renderDistance: 2500,
+  },
   ultra: {
     maxPixelRatio: 2,
     shadowMapSize: 2048,
@@ -29,6 +43,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, PresetConfig> = {
     enableGrain: true,
     terrainSegments: 280,
     foliageDensity: 1.0,
+    particleDensity: 0.9, waterSegments: 112, renderDistance: 2200,
   },
   high: {
     maxPixelRatio: 1.5,
@@ -39,16 +54,29 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, PresetConfig> = {
     enableGrain: false,
     terrainSegments: 200,
     foliageDensity: 0.65,
+    particleDensity: 0.7, waterSegments: 90, renderDistance: 2000,
+  },
+  medium: {
+    maxPixelRatio: 1.25,
+    shadowMapSize: 1024,
+    csmCascades: 2,
+    enableBloom: false,
+    enableGrading: true,
+    enableGrain: false,
+    terrainSegments: 160,
+    foliageDensity: 0.5,
+    particleDensity: 0.45, waterSegments: 60, renderDistance: 1900,
   },
   performance: {
     maxPixelRatio: 1.0,
     shadowMapSize: 1024,
     csmCascades: 1,
     enableBloom: false,
-    enableGrading: true,
+    enableGrading: false,
     enableGrain: false,
     terrainSegments: 128,
     foliageDensity: 0.35,
+    particleDensity: 0.2, waterSegments: 35, renderDistance: 1850,
   },
 };
 
@@ -56,9 +84,9 @@ const FilmicGradingShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uTime: { value: 0 },
-    uContrast: { value: 1.08 },
-    uSaturation: { value: 0.94 },
-    uGreenDesat: { value: 0.24 },
+    uContrast: { value: 1.12 },
+    uSaturation: { value: 1.06 },
+    uGreenDesat: { value: 0.05 },
     uShadowTint: { value: new THREE.Color(0x88a4c4) },
     uHighlightTint: { value: new THREE.Color(0xffe6c2) },
     uVignette: { value: 0.28 },

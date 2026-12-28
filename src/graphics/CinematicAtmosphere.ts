@@ -3,7 +3,10 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { GRAPHICS_PRESETS, type GraphicsPreset } from './CinematicPostFX';
 
-export type CinematicMood = 'dawn' | 'goldenHour' | 'sunset' | 'moonlight';
+// Materials can outlive a CSM instance when the graphics preset changes.
+const normalizedMaterials = new WeakSet<THREE.MeshStandardMaterial>();
+
+export type CinematicMood = 'alpineDay' | 'dawn' | 'goldenHour' | 'sunset' | 'moonlight';
 
 interface MoodConfig {
   elevationDeg: number;
@@ -24,6 +27,12 @@ interface MoodConfig {
 }
 
 const MOOD_PRESETS: Record<CinematicMood, MoodConfig> = {
+  alpineDay: {
+    elevationDeg: 45, azimuthDeg: -105, sunColor: 0xfff2d8, sunIntensity: 3.1,
+    hemiSky: 0x79b3e8, hemiGround: 0x31502a, hemiIntensity: .7,
+    fogColor: 0xb9d7ed, fogDensity: 0, turbidity: 1.8, rayleigh: 1.4,
+    mieCoefficient: .002, mieDirectionalG: .75, exposure: 1.04, isNight: false,
+  },
   dawn: {
     elevationDeg: 14,
     azimuthDeg: 65,
@@ -99,7 +108,8 @@ export class CinematicAtmosphere {
   public csm: CSM;
   public hemiLight: THREE.HemisphereLight;
   public sunDirection = new THREE.Vector3();
-  public currentMood: CinematicMood = 'goldenHour';
+  public currentMood: CinematicMood = 'alpineDay';
+  public nightLevel = 0;
 
   private pmremGenerator: THREE.PMREMGenerator;
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
@@ -110,6 +120,9 @@ export class CinematicAtmosphere {
   private originalEmissive = new WeakMap<THREE.MeshStandardMaterial, { color: THREE.Color; intensity: number }>();
   private originalCompile = new Map<THREE.Material, THREE.Material['onBeforeCompile']>();
   private originalCacheKey = new Map<THREE.Material, THREE.Material['customProgramCacheKey']>();
+  private readonly valleyCenter = new THREE.Vector3(0, 0, 4);
+  private readonly blendColor = new THREE.Color();
+  private readonly warmEmissive = new THREE.Color(0xffb44c);
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -149,17 +162,18 @@ export class CinematicAtmosphere {
     });
     this.csm.fade = true;
 
-    this.setMood('goldenHour');
+    this.setMood('alpineDay');
   }
 
   setMood(mood: CinematicMood, sceneRoot?: THREE.Object3D): void {
     this.currentMood = mood;
     const m = MOOD_PRESETS[mood];
+    this.nightLevel = m.isNight ? 1 : 0;
 
     const phi = THREE.MathUtils.degToRad(90 - m.elevationDeg);
     const theta = THREE.MathUtils.degToRad(m.azimuthDeg);
     this.sunDirection.setFromSphericalCoords(1, phi, theta).normalize();
-    this.scene.userData.farmAtmosphere = { sunDirection: this.sunDirection, isNight: m.isNight };
+    this.scene.userData.farmAtmosphere = { sunDirection: this.sunDirection, isNight: m.isNight, mood };
 
     const applySkyUniforms = (skyObj: Sky) => {
       const u = skyObj.material.uniforms;
@@ -176,7 +190,8 @@ export class CinematicAtmosphere {
     this.csm.lightDirection.copy(this.sunDirection).negate().normalize();
     for (const light of this.csm.lights) {
       light.color.setHex(m.sunColor);
-      light.intensity = m.sunIntensity / this.csm.lights.length;
+      // CSM selects a cascade per pixel; dividing by the cascade count dims every cascade.
+      light.intensity = m.sunIntensity * .8;
       light.shadow.normalBias = 0.035;
     }
 
@@ -184,9 +199,8 @@ export class CinematicAtmosphere {
     this.hemiLight.groundColor.setHex(m.hemiGround);
     this.hemiLight.intensity = m.hemiIntensity;
 
-    if (this.scene.fog instanceof THREE.FogExp2) {
+    if (this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.color.setHex(m.fogColor);
-      this.scene.fog.density = m.fogDensity;
     }
     this.renderer.toneMappingExposure = m.exposure;
 
@@ -204,18 +218,38 @@ export class CinematicAtmosphere {
     }
   }
 
+  /** Update existing lights and sky uniforms without rebuilding the scene. */
+  setCycleBlend(from:CinematicMood,to:CinematicMood,mix:number,rebakeEnvironment=false):void {
+    const a=MOOD_PRESETS[from],b=MOOD_PRESETS[to],t=THREE.MathUtils.clamp(mix,0,1);
+    const lerp=(x:number,y:number)=>THREE.MathUtils.lerp(x,y,t);
+    const color=(target:THREE.Color,x:number,y:number)=>target.setHex(x).lerp(this.blendColor.setHex(y),t);
+    this.currentMood=t<.5?from:to;
+    this.nightLevel=lerp(a.isNight?1:0,b.isNight?1:0);
+    const phi=THREE.MathUtils.degToRad(90-lerp(a.elevationDeg,b.elevationDeg));
+    const theta=THREE.MathUtils.degToRad(lerp(a.azimuthDeg,b.azimuthDeg));
+    this.sunDirection.setFromSphericalCoords(1,phi,theta).normalize();
+    this.scene.userData.farmAtmosphere={sunDirection:this.sunDirection,isNight:this.nightLevel>=.5,nightLevel:this.nightLevel,mood:this.currentMood};
+    for(const sky of [this.sky,this.skyClone]){const u=sky.material.uniforms;u.turbidity.value=lerp(a.turbidity,b.turbidity);u.rayleigh.value=lerp(a.rayleigh,b.rayleigh);u.mieCoefficient.value=lerp(a.mieCoefficient,b.mieCoefficient);u.mieDirectionalG.value=lerp(a.mieDirectionalG,b.mieDirectionalG);u.sunPosition.value.copy(this.sunDirection);}
+    this.csm.lightDirection.copy(this.sunDirection).negate().normalize();
+    for(const light of this.csm.lights){color(light.color,a.sunColor,b.sunColor);light.intensity=lerp(a.sunIntensity,b.sunIntensity)*.8;}
+    color(this.hemiLight.color,a.hemiSky,b.hemiSky);color(this.hemiLight.groundColor,a.hemiGround,b.hemiGround);this.hemiLight.intensity=lerp(a.hemiIntensity,b.hemiIntensity);
+    if(this.scene.fog instanceof THREE.Fog)color(this.scene.fog.color,a.fogColor,b.fogColor);
+    this.renderer.toneMappingExposure=lerp(a.exposure,b.exposure);
+    if('environmentIntensity' in this.scene)(this.scene as THREE.Scene & {environmentIntensity:number}).environmentIntensity=lerp(a.isNight ? .35 : .85,b.isNight ? .35 : .85);
+    if(rebakeEnvironment){const previous=this.envRenderTarget;this.envRenderTarget=this.pmremGenerator.fromScene(this.skyScene,.04);this.scene.environment=this.envRenderTarget.texture;previous?.dispose();}
+  }
+
   /** Chuẩn hóa vật liệu của mọi model .glb để xóa chất "nhựa/đồ chơi" và nhận CSM shadow */
-  normalizeModelMaterials(root: THREE.Object3D): void {
+  normalizeModelMaterials(root: THREE.Object3D): Set<THREE.Material> {
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    const current = new Set<THREE.Material>();
 
     root.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
-      if (child.userData.noShadow) return;
-      child.castShadow = true;
-      child.receiveShadow = true;
-
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const mat of mats) {
+        current.add(mat);
+        if (child.userData.noShadow) continue;
         if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
         if (this.csm.shaders.has(mat)) continue;
 
@@ -234,9 +268,12 @@ export class CinematicAtmosphere {
         mat.envMapIntensity = 0.9;
 
         // Giảm nhẹ độ chói màu gốc (filmic look-dev)
-        const hsl = { h: 0, s: 0, l: 0 };
-        mat.color.getHSL(hsl);
-        mat.color.setHSL(hsl.h, hsl.s * 0.88, hsl.l);
+        if (!normalizedMaterials.has(mat)) {
+          const hsl = { h: 0, s: 0, l: 0 };
+          mat.color.getHSL(hsl);
+          mat.color.setHSL(hsl.h, hsl.s * 0.88, hsl.l);
+          normalizedMaterials.add(mat);
+        }
 
         const previous = mat.onBeforeCompile;
         const cacheKey = mat.customProgramCacheKey();
@@ -252,10 +289,11 @@ export class CinematicAtmosphere {
         mat.needsUpdate = true;
       }
     });
+    return current;
   }
 
   /** Bật ánh sáng vàng ấm cho cửa sổ công trình & đèn pha phương tiện vào ban đêm */
-  applyNightLights(root: THREE.Object3D, isNight: boolean): void {
+  applyNightLights(root: THREE.Object3D, isNight: boolean, amount=isNight?1:0): void {
     const windowKeywords = /window|glass|lamp|lantern|headlight/i;
     root.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
@@ -267,20 +305,25 @@ export class CinematicAtmosphere {
 
         if (!this.originalEmissive.has(mat)) this.originalEmissive.set(mat, { color: mat.emissive.clone(), intensity: mat.emissiveIntensity });
 
-        if (isNight) {
-          mat.emissive.setHex(0xffb44c);
-          mat.emissiveIntensity = 2.2; // > bloom threshold để phát quầng ấm
-        } else {
-          const original = this.originalEmissive.get(mat)!;
-          mat.emissive.copy(original.color);
-          mat.emissiveIntensity = original.intensity;
-        }
+        const original = this.originalEmissive.get(mat)!;
+        const strength=THREE.MathUtils.clamp(amount,0,1);
+        mat.emissive.copy(original.color).lerp(this.warmEmissive,strength);
+        mat.emissiveIntensity=THREE.MathUtils.lerp(original.intensity,2.2,strength);
       }
     });
   }
 
   update(): void {
     this.csm.update();
+    if (this.scene.fog instanceof THREE.Fog) {
+      const near = Math.max(180, this.csm.camera.position.distanceTo(this.valleyCenter) + 150);
+      this.scene.fog.near = near;
+      this.scene.fog.far = near + 200;
+    }
+  }
+
+  setDistantFog(enabled: boolean): void {
+    this.scene.fog = enabled ? new THREE.Fog(MOOD_PRESETS[this.currentMood].fogColor, 150, 350) : null;
   }
 
   forgetMaterial(material: THREE.Material): void {

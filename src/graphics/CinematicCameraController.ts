@@ -17,7 +17,7 @@ export class CinematicCameraController {
     const x = follow ? player.x : view.x;
     const z = follow ? player.y : view.y;
     const height = follow ? 1 : 0;
-    const pitch = THREE.MathUtils.clamp(view.pitch, .6, 1.54);
+    const pitch = THREE.MathUtils.clamp(view.pitch, .42, 1.54);
     const radius = THREE.MathUtils.clamp(95 * .14 / view.zoom, 5, 180);
     const horizontal = radius * Math.cos(pitch);
     this.desiredTarget.set(x, height, z);
@@ -29,7 +29,7 @@ export class CinematicCameraController {
     this.lookAt.lerp(this.desiredTarget, factor);
     this.camera.lookAt(this.lookAt);
     this.camera.updateMatrixWorld();
-    const fov = mode === 'photo' ? 32 : mode === 'topDown' ? 45 : mode === 'follow' ? 38 : 36;
+    const fov = mode === 'photo' ? 32 : mode === 'topDown' ? 45 : 38;
     const nextFov = THREE.MathUtils.lerp(this.camera.fov, fov, factor);
     if (Math.abs(this.camera.fov - nextFov) > .001) {
       this.camera.fov = nextFov;

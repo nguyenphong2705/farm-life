@@ -8,6 +8,7 @@ type Props = { url: string; count: number; height: number; wind: boolean; dims: 
 
 export function AlpineInstances({ url, count, height, wind, dims }: Props) {
   const gltf = useGLTF(url);
+  const forest = url.endsWith('/pine.glb');
   const result = useMemo(() => {
     gltf.scene.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(gltf.scene);
@@ -29,14 +30,15 @@ export function AlpineInstances({ url, count, height, wind, dims }: Props) {
       const material = Array.isArray(object.material) ? object.material.map(cloneMaterial) : cloneMaterial(object.material);
       const source = new THREE.Mesh(geometry, material);
       const mesh = scatterAlpineInstances(source, count, dims, {
-        minScale: .75, maxScale: 1.45, maxSlope: .85, minHeight: .05, maxHeight: 24,
+        minScale: forest ? .55 : .75, maxScale: forest ? 1.65 : 1.45, maxSlope: forest ? 2 : .85, minHeight: .05, maxHeight: forest ? 110 : 24,
         seed: [...url].reduce((sum, char) => sum + char.charCodeAt(0), 0),
-        colorPalette: [0xffffff, 0xf3f8ef, 0xe9f1e6],
+        colorPalette: forest ? [0x426745, 0x53794e, 0x62815a] : [0xffffff, 0xf3f8ef, 0xe9f1e6],
+        clusteredForest: forest,
       });
       instances.push(mesh);
     });
     return { instances, times };
-  }, [gltf.scene, url, count, height, wind, dims]);
+  }, [gltf.scene, url, count, height, wind, dims, forest]);
   useFrame(({clock}) => { for (const time of result.times) time.value = clock.elapsedTime; });
   useEffect(() => () => {
     for (const instance of result.instances) {

@@ -7,19 +7,17 @@ export interface CinematicWaterConfig {
   centerZ: number;
   waterY: number;
   bridgeZ?: number;
-  waterfallPos?: THREE.Vector3;
+  portalZ?: number;
+  segments?: number;
 }
 
 export class CinematicWater {
   public group = new THREE.Group();
   public mesh: THREE.Mesh;
   private material: THREE.ShaderMaterial;
-  private mistPoints: THREE.Points | null = null;
-  private mistPositions: Float32Array | null = null;
-  private waterfallOrigin: THREE.Vector3 | null = null;
 
   constructor(config: CinematicWaterConfig) {
-    const geo = new THREE.PlaneGeometry(config.width, config.length, 24, 140);
+    const geo = new THREE.PlaneGeometry(config.width, config.length, Math.max(4, Math.round((config.segments ?? 140) / 6)), config.segments ?? 140);
     geo.rotateX(-Math.PI / 2);
 
     this.material = new THREE.ShaderMaterial({
@@ -36,6 +34,7 @@ export class CinematicWater {
         uHasBridge: { value: config.bridgeZ === undefined ? 0 : 1 },
         uHalfWidth: { value: config.width * 0.5 },
         uCenterX: { value: config.centerX },
+        uPortalZ: { value: config.portalZ ?? -1000 },
       },
       vertexShader: /* glsl */ `
         uniform float uTime;
@@ -63,6 +62,7 @@ export class CinematicWater {
         uniform float uHasBridge;
         uniform float uHalfWidth;
         uniform float uCenterX;
+        uniform float uPortalZ;
 
         varying vec2 vUv;
         varying vec3 vWorldPos;
@@ -111,11 +111,14 @@ export class CinematicWater {
           float shoreFoam = (1.0 - smoothstep(0.03, 0.24, edgeDist)) * smoothstep(0.45, 0.75, ripple);
           float bridgeDist = abs(vWorldPos.z - uBridgeZ);
           float bridgeFoam = uHasBridge * (1.0 - smoothstep(0.3, 1.4, bridgeDist)) * smoothstep(0.52, 0.8, ripple) * 0.65;
-          float foam = clamp(shoreFoam + bridgeFoam, 0.0, 1.0);
+          float portalFoam = (1.0 - smoothstep(0.2, 2.2, abs(vWorldPos.z - uPortalZ))) * smoothstep(0.5, 0.8, ripple) * 0.4;
+          float foam = clamp(shoreFoam + bridgeFoam + portalFoam, 0.0, 1.0);
           waterCol = mix(waterCol, vec3(0.93, 0.96, 0.98), foam * 0.75);
+          float tunnelShade = smoothstep(0.0, 12.0, uPortalZ - vWorldPos.z);
+          waterCol = mix(waterCol, vec3(0.015, 0.028, 0.035), tunnelShade * .88);
 
           float alpha = mix(0.48, 0.70, smoothstep(0.0, 0.25, edgeDist));
-          gl_FragColor = vec4(waterCol, clamp(alpha + foam * 0.15, 0.0, 0.85));
+          gl_FragColor = vec4(waterCol, clamp(alpha + foam * 0.15 + tunnelShade * .2, 0.0, 0.9));
         }
       `,
     });
@@ -128,33 +131,6 @@ export class CinematicWater {
     this.mesh.receiveShadow = true;
     this.group.add(this.mesh);
 
-    if (config.waterfallPos) {
-      this.waterfallOrigin = config.waterfallPos.clone();
-      this.createWaterfallMist(config.waterfallPos);
-    }
-  }
-
-  private createWaterfallMist(origin: THREE.Vector3): void {
-    const count = 60;
-    const positions = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      positions[i * 3] = origin.x + (Math.random() - 0.5) * 2.0;
-      positions[i * 3 + 1] = origin.y + Math.random() * 2.0;
-      positions[i * 3 + 2] = origin.z + (Math.random() - 0.5) * 1.6;
-    }
-    this.mistPositions = positions;
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const mat = new THREE.PointsMaterial({
-      color: 0xeaf4fa,
-      size: 0.22,
-      transparent: true,
-      opacity: 0.26,
-      depthWrite: false,
-    });
-    this.mistPoints = new THREE.Points(geo, mat);
-    this.group.add(this.mistPoints);
   }
 
   update(deltaSeconds: number, sunDirection: THREE.Vector3, isNight: boolean): void {
@@ -163,18 +139,6 @@ export class CinematicWater {
     this.material.uniforms.uSkyColor.value.setHex(isNight ? 0x1d2d45 : 0x9bc4e8);
     this.material.uniforms.uSunColor.value.setHex(isNight ? 0x8fb8ff : 0xffd9a0);
 
-    if (this.mistPoints && this.mistPositions && this.waterfallOrigin) {
-      for (let i = 0; i < this.mistPositions.length; i += 3) {
-        this.mistPositions[i + 1] += deltaSeconds * 0.9;
-        this.mistPositions[i] += Math.sin(this.material.uniforms.uTime.value + i) * deltaSeconds * 0.25;
-        if (this.mistPositions[i + 1] > this.waterfallOrigin.y + 2.5) {
-          this.mistPositions[i] = this.waterfallOrigin.x + (Math.random() - 0.5) * 2.0;
-          this.mistPositions[i + 1] = this.waterfallOrigin.y + 0.2;
-          this.mistPositions[i + 2] = this.waterfallOrigin.z + (Math.random() - 0.5) * 1.6;
-        }
-      }
-      this.mistPoints.geometry.attributes.position.needsUpdate = true;
-    }
   }
 
   setBridge(row: number | undefined): void {
@@ -185,9 +149,5 @@ export class CinematicWater {
   dispose(): void {
     this.mesh.geometry.dispose();
     this.material.dispose();
-    if (this.mistPoints) {
-      this.mistPoints.geometry.dispose();
-      (this.mistPoints.material as THREE.Material).dispose();
-    }
   }
 }

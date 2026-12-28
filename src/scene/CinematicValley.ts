@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { TRAIN_PORTAL_X, TUNNEL_PORTAL_Z, TRAIN_TUNNEL, RIVER_TUNNEL } from './trainPath';
+import { SOUTH_RAIL_Z } from '../mapBounds';
 
 export interface ValleyDimensions {
   /** Tổng kích thước địa hình núi bao quanh (mặc định 420x420) */
@@ -76,7 +78,7 @@ export function sampleValleyHeight(x: number, z: number, dims: ValleyDimensions)
   const distOutsideFlat = roundedBoxSDF(x, z, dims.flatHalfWidth, dims.flatHalfDepth, 0);
 
   // Giữ phẳng hoàn toàn trong khu vực canh tác và đường ray
-  if (distOutsideFlat <= 0) {
+  if (distOutsideFlat <= 0 && -z <= dims.flatHalfDepth - 1) {
     return 0;
   }
 
@@ -87,19 +89,34 @@ export function sampleValleyHeight(x: number, z: number, dims: ValleyDimensions)
   const ridge = ridgedFbm((x + warpX) * 0.014, (z + warpZ) * 0.014, 5);
   const macro = fbm((x - warpX * 0.5) * 0.008, (z + warpZ * 0.5) * 0.008, 4);
 
-  // Chuyển tiếp mượt từ chân núi lên vách đá dựng Lauterbrunnen
-  const ramp = THREE.MathUtils.smoothstep(distOutsideFlat, 0, 26);
-  const outerBoost = THREE.MathUtils.smoothstep(distOutsideFlat, 20, 115);
-
-  // Tạo rãnh hở phía cuối sông cho thác nước chảy xuống
-  const waterfallNotch =
-    z < -dims.flatHalfDepth
-      ? 1.0 - 0.35 * Math.exp(-Math.pow((x - dims.riverCenterX) / 14.0, 2.0))
-      : 1.0;
-
-  const cliffHeight = (12.0 + ridge * 46.0 + macro * 24.0) * ramp * (0.45 + 0.95 * outerBoost) * waterfallNotch;
-  return cliffHeight;
+  // A broad talus shelf leads to the steep side walls; the southern edge
+  // remains open. Only local rock masses cover the three northern tunnels.
+  const side = Math.max(0, Math.abs(x) - dims.flatHalfWidth);
+  const talus = THREE.MathUtils.smoothstep(side, 0, 6) * 4;
+  // Broad broken shelves add strata without touching the flat construction area.
+  const strata = Math.max(0, Math.sin(side * .68 + macro * 5)) * (1.5 + ridge * 2.5);
+  const cliff = THREE.MathUtils.smoothstep(side, 5, 15) * (46 + ridge * 24 + macro * 10 + strata);
+  const hill = (center:number,width:number) => Math.exp(-Math.pow((x-center)/width,2));
+  const portalRock = Math.min(1, hill(-TRAIN_PORTAL_X,7.4)*.93 + hill(dims.riverCenterX,6.8) + hill(TRAIN_PORTAL_X,8)*.96 + .08*Math.max(0,Math.sin(x*.19+z*.08)));
+  const northStart = THREE.MathUtils.smoothstep(-z, dims.flatHalfDepth - 1, dims.flatHalfDepth + 1);
+  const northEnd = 1 - THREE.MathUtils.smoothstep(-z, dims.flatHalfDepth + 19, dims.flatHalfDepth + 28);
+  // A low bank conceals the rear rail loop while leaving the distant skyline open.
+  const railBank = THREE.MathUtils.smoothstep(-z, dims.flatHalfDepth + 19, dims.flatHalfDepth + 23)
+    * (1 - THREE.MathUtils.smoothstep(-z, dims.flatHalfDepth + 32, dims.flatHalfDepth + 36))
+    * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 29, 36)) * 5;
+  return Math.max(talus + cliff, 11 * portalRock * northStart * northEnd, railBank);
 }
+
+const portalCutout = /* glsl */ `
+  for (int i = 0; i < 3; i++) {
+    vec4 portal = uPortals[i];
+    float dx = abs(vPortalWorld.x - portal.x);
+    if (dx < portal.z && vPortalWorld.z < portal.y + 0.8 && vPortalWorld.z > portal.y - 14.0) {
+      float arch = portal.w + sqrt(max(0.0, portal.z * portal.z - dx * dx));
+      if (vPortalWorld.y > 0.04 && vPortalWorld.y < arch) discard;
+    }
+  }
+`;
 
 export function createCinematicValleyMesh(
   dims: ValleyDimensions,
@@ -125,11 +142,19 @@ export function createCinematicValleyMesh(
     flatShading: false,
   });
 
+  const portals = [
+    new THREE.Vector4(-TRAIN_PORTAL_X, TUNNEL_PORTAL_Z, TRAIN_TUNNEL.halfWidth, TRAIN_TUNNEL.spring),
+    new THREE.Vector4(dims.riverCenterX, TUNNEL_PORTAL_Z, RIVER_TUNNEL.halfWidth, RIVER_TUNNEL.spring),
+    new THREE.Vector4(TRAIN_PORTAL_X, TUNNEL_PORTAL_Z, TRAIN_TUNNEL.halfWidth, TRAIN_TUNNEL.spring),
+  ];
+
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRiverX = { value: dims.riverCenterX };
     shader.uniforms.uRiverHalfW = { value: dims.riverHalfWidth };
     shader.uniforms.uFlatHalfW = { value: dims.flatHalfWidth };
     shader.uniforms.uFlatHalfD = { value: dims.flatHalfDepth };
+    shader.uniforms.uSouthRailZ = { value: SOUTH_RAIL_Z };
+    shader.uniforms.uPortals = { value: portals };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -138,6 +163,7 @@ export function createCinematicValleyMesh(
         #include <common>
         varying vec3 vWorldPos;
         varying vec3 vWorldNormal;
+        varying vec3 vPortalWorld;
         `
       )
       .replace(
@@ -145,6 +171,7 @@ export function createCinematicValleyMesh(
         /* glsl */ `
         #include <begin_vertex>
         vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vPortalWorld = vWorldPos;
         vWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
         `
       );
@@ -158,6 +185,9 @@ export function createCinematicValleyMesh(
         uniform float uRiverHalfW;
         uniform float uFlatHalfW;
         uniform float uFlatHalfD;
+        uniform float uSouthRailZ;
+        uniform vec4 uPortals[3];
+        varying vec3 vPortalWorld;
         varying vec3 vWorldPos;
         varying vec3 vWorldNormal;
 
@@ -178,7 +208,7 @@ export function createCinematicValleyMesh(
           float v = 0.0;
           float a = 0.5;
           mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-          for (int i = 0; i < 4; i++) {
+          for (int i = 0; i < 3; i++) {
             v += a * vNoise(p);
             p = rot * p * 2.05;
             a *= 0.5;
@@ -197,6 +227,7 @@ export function createCinematicValleyMesh(
         }
         `
       )
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${portalCutout}`)
       .replace(
         '#include <color_fragment>',
         /* glsl */ `
@@ -210,9 +241,9 @@ export function createCinematicValleyMesh(
         float midGrass = vFbm(vWorldPos.xz * 0.19);
         float microBlade = vNoise(vWorldPos.xz * 2.6);
 
-        vec3 lushGrass = vec3(0.24, 0.37, 0.17);
-        vec3 dryMeadow = vec3(0.36, 0.40, 0.20);
-        vec3 deepMoss  = vec3(0.16, 0.26, 0.13);
+        vec3 lushGrass = vec3(0.18, 0.38, 0.035);
+        vec3 dryMeadow = vec3(0.28, 0.48, 0.05);
+        vec3 deepMoss  = vec3(0.09, 0.25, 0.025);
         vec3 valleyCol = mix(deepMoss, lushGrass, smoothstep(0.25, 0.72, macroPatch));
         valleyCol = mix(valleyCol, dryMeadow, smoothstep(0.55, 0.88, midGrass) * 0.45);
         valleyCol *= (0.90 + 0.20 * microBlade);
@@ -224,17 +255,22 @@ export function createCinematicValleyMesh(
         valleyCol = mix(valleyCol, wetSoil, bankMask * (1.0 - smoothstep(0.2, 1.8, h)));
 
         // Dải sỏi mỏng bám quanh hành lang đường ray
-        float railBand = abs(max(abs(vWorldPos.x) - (uFlatHalfW - 2.0), abs(vWorldPos.z) - (uFlatHalfD - 2.0)));
-        float gravelMask = (1.0 - smoothstep(1.2, 3.8, railBand)) * (1.0 - smoothstep(0.3, 1.5, h));
+        float sideBand = abs(abs(vWorldPos.x) - 27.72);
+        float southBand = abs(vWorldPos.z - uSouthRailZ);
+        float sideMask = (1.0 - smoothstep(0.9, 2.3, sideBand)) * smoothstep(-33.0, -26.0, vWorldPos.z);
+        float southMask = (1.0 - smoothstep(0.9, 2.3, southBand)) * (1.0 - smoothstep(24.0, 29.0, abs(vWorldPos.x)));
+        float gravelMask = max(sideMask, southMask) * (1.0 - smoothstep(0.3, 1.5, h));
         vec3 gravelCol = vec3(0.36, 0.34, 0.31) * (0.8 + 0.4 * vNoise(vWorldPos.xz * 4.5));
         valleyCol = mix(valleyCol, gravelCol, gravelMask * 0.55);
 
         // 2. Vách đá granite/đá vôi sắc nét (Triplanar + tầng địa chất + khe tối cavity)
         float rockTex = triplanarRock(vWorldPos, wn);
         float strata = sin(vWorldPos.y * 1.45 + vFbm(vWorldPos.xz * 0.12) * 5.0) * 0.5 + 0.5;
-        vec3 rockDark = vec3(0.16, 0.17, 0.19);
+        vec3 rockDark = vec3(0.12, 0.14, 0.16);
         vec3 rockLight = vec3(0.41, 0.42, 0.44);
         vec3 cliffCol = mix(rockDark, rockLight, clamp(rockTex * 0.75 + strata * 0.25, 0.0, 1.0));
+        float verticalVeins = vFbm(vec2(vWorldPos.x * 1.1 + vWorldPos.z * .85, vWorldPos.y * .045));
+        cliffCol *= mix(.65, 1.12, verticalVeins);
         // Khe nứt tối tạo độ sắc nét
         float crevice = smoothstep(0.22, 0.55, rockTex);
         cliffCol *= (0.68 + 0.36 * crevice);
@@ -271,7 +307,7 @@ export function createCinematicValleyMesh(
         /* glsl */ `
         #include <normal_fragment_maps>
         // Micro-bump màn hình giúp vách đá & nền cỏ có chiều sâu khi đón nắng xiên
-        float bumpDetail = triplanarRock(vWorldPos * 1.8, normalize(vWorldNormal));
+        float bumpDetail = vNoise(vWorldPos.xz * 1.8 + vWorldPos.y * .35);
         vec3 dPx = dFdx(vWorldPos);
         vec3 dPy = dFdy(vWorldPos);
         float dHx = dFdx(bumpDetail);
@@ -286,6 +322,17 @@ export function createCinematicValleyMesh(
   if (setupCsmMaterial) setupCsmMaterial(mat);
 
   const mesh = new THREE.Mesh(geo, mat);
+  const depthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  depthMaterial.onBeforeCompile = shader => {
+    shader.uniforms.uPortals = { value: portals };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPortalWorld;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPortalWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec4 uPortals[3];\nvarying vec3 vPortalWorld;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${portalCutout}`);
+  };
+  mesh.customDepthMaterial = depthMaterial;
   mesh.name = 'CinematicValleyTerrain';
   mesh.receiveShadow = true;
   mesh.castShadow = true;
@@ -340,6 +387,7 @@ export function scatterAlpineInstances(
     maxHeight: number;
     seed?: number;
     colorPalette?: number[];
+    clusteredForest?: boolean;
   }
 ): THREE.InstancedMesh {
   const inst = new THREE.InstancedMesh(sourceMesh.geometry, sourceMesh.material, count);
@@ -352,13 +400,17 @@ export function scatterAlpineInstances(
 
   let placed = 0;
   let attempts = 0;
-  const maxAttempts = count * 12;
+  const maxAttempts = count * (options.clusteredForest ? 40 : 12);
 
   while (placed < count && attempts < maxAttempts) {
     attempts++;
     const seed = options.seed ?? 0;
     const x = (hash2(attempts * 1.13, 7.3 + seed) * 2 - 1) * halfExtent;
-    const z = (hash2(19.7 + seed, attempts * 1.71) * 2 - 1) * halfExtent;
+    const z = (hash2(19.7 + seed, attempts * 1.71) * 2 - 1) * halfExtent + (dims.centerZ ?? 0);
+
+    if (options.clusteredForest && (Math.abs(x) < dims.flatHalfWidth + 4 || noise2D(x * .13 + seed, z * .13) < .38)) continue;
+    // Keep the decorative hillside railway clear of scattered rocks and trees.
+    if (x > -44.5 && x < -39.5 && z > -25 && z < 35) continue;
 
     // Tránh hoàn toàn lõi canh tác & hành lang đường ray (+4m đệm an toàn)
     const sdf = roundedBoxSDF(x, z - (dims.centerZ ?? 0), dims.flatHalfWidth + 4.0, dims.flatHalfDepth + 4.0, 0);
@@ -366,6 +418,7 @@ export function scatterAlpineInstances(
 
     // Tránh đè trực tiếp lên lòng sông
     if (Math.abs(x - dims.riverCenterX) < dims.riverHalfWidth + 3.0) continue;
+    if (z < (dims.centerZ ?? 0) - dims.flatHalfDepth + 5 && (Math.abs(x - TRAIN_PORTAL_X) < 5 || Math.abs(x + TRAIN_PORTAL_X) < 5)) continue;
 
     const y = sampleValleyHeight(x, z, dims);
     if (y < options.minHeight || y > options.maxHeight) continue;

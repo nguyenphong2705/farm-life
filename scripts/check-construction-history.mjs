@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'});
+try {
+  const {newGame,normalizeGame}=await vite.ssrLoadModule('/src/state.ts');
+  const {cellStatus,footprintCells}=await vite.ssrLoadModule('/src/placement.ts');
+  const {constructionSnapshot,applyConstructionChange}=await vite.ssrLoadModule('/src/constructionHistory.ts');
+  const state=newGame();state.money=1000;
+  const free=[];for(let x=0;x<10;x++)for(let y=0;y<9;y++)if(cellStatus(state,x,y,null)==='free')free.push({x,y});
+  assert.ok(free.length>=3);
+  const before=constructionSnapshot(state), item={id:'history-test',kind:'garden_rock',...free[0],rotation:0};
+  state.money-=60;state.modelDecorations.push(item);
+  const change={before,after:constructionSnapshot(state)};
+  assert.ok(applyConstructionChange(state,change,'undo'));assert.equal(state.money,1000);assert.equal(state.modelDecorations.length,0);
+  assert.ok(!applyConstructionChange(state,change,'undo'));assert.equal(state.money,1000);
+  state.money=10;assert.ok(!applyConstructionChange(state,change,'redo'));assert.equal(state.modelDecorations.length,0);
+  state.money=1000;assert.ok(applyConstructionChange(state,change,'redo'));assert.equal(state.money,940);assert.equal(state.modelDecorations.length,1);
+  state.modelDecorations[0].rotation=1;assert.ok(!applyConstructionChange(state,change,'undo'));assert.equal(state.money,940);
+  state.modelDecorations[0].rotation=0;assert.ok(applyConstructionChange(state,change,'undo'));
+  state.decorations.push({id:400,...free[0],kind:'path',rotation:0});
+  assert.ok(!applyConstructionChange(state,change,'redo'));assert.equal(state.money,1000);
+  state.decorations=[];assert.ok(applyConstructionChange(state,change,'redo'));
+  const saleBefore=constructionSnapshot(state);state.modelDecorations=[];state.money+=30;
+  const sale={before:saleBefore,after:constructionSnapshot(state)};
+  state.money=0;assert.ok(!applyConstructionChange(state,sale,'undo'));assert.equal(state.modelDecorations.length,0);
+  state.money=970;assert.ok(applyConstructionChange(state,sale,'undo'));assert.equal(state.money,940);assert.equal(state.modelDecorations.length,1);
+  assert.ok(applyConstructionChange(state,sale,'redo'));assert.equal(state.money,970);assert.equal(state.modelDecorations.length,0);
+  assert.ok(!applyConstructionChange(state,sale,'redo'));assert.equal(state.money,970);
+  assert.deepEqual(footprintCells(3,3,{w:2,h:1},1),[{x:3,y:3},{x:3,y:4}]);
+  assert.equal(cellStatus(state,-1,2,null),'occupied');
+  const loaded=normalizeGame(JSON.parse(JSON.stringify(state)));assert.deepEqual(loaded.decorations,state.decorations);
+  console.log('Undo/redo funds, identity, collision, rotation and save checks passed.');
+} finally {await vite.close();}

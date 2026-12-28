@@ -1,5 +1,5 @@
 import type { GameState } from './state';
-import { cellStatus, type Selection } from './placement';
+import { cellStatus, footprintCells, selectionFootprint, type Selection } from './placement';
 
 type Item = { selection:Selection; x:number; y:number; rotation?:number; kind?:string };
 export function editableItems(state:GameState):Item[] {
@@ -26,8 +26,11 @@ export function lineCells(a:{x:number;y:number},b:{x:number;y:number}) {
   const result:{x:number;y:number}[]=[];let x=a.x,y=a.y;result.push({x,y});while(x!==b.x){x+=Math.sign(b.x-x);result.push({x,y});}while(y!==b.y){y+=Math.sign(b.y-y);result.push({x,y});}return result;
 }
 export function groupPositions(items:Item[],origin:{x:number;y:number},target:{x:number;y:number},turn:number){return items.map(item=>{let x=item.x-origin.x,y=item.y-origin.y;for(let i=0;i<turn;i++)[x,y]=[-y,x];return {item,x:target.x+x,y:target.y+y};});}
-export function validateGroup(state:GameState,items:Item[],positions:ReturnType<typeof groupPositions>) {
+export function validateGroup(state:GameState,items:Item[],positions:ReturnType<typeof groupPositions>,turn=0) {
   const ids=new Set(items.map(p=>selectionKey(p.selection)));
   const reduced={...state,plots:state.plots.filter(p=>!ids.has(`plot:${p.id}`)),decorations:state.decorations.filter(p=>!ids.has(`decoration:${p.id}`)),structures:state.structures.map(p=>ids.has(`structure:${p.id}`)?{...p,unlocked:false}:p),houses:state.houses.filter(p=>!ids.has(`house:${p.id}`)),modelDecorations:state.modelDecorations.filter(p=>!ids.has(`modelDecoration:${p.id}`)),waterFacilities:state.waterFacilities.filter(p=>!ids.has(`waterFacility:${p.id}`))};
-  const occupied=new Set<string>();return positions.map(p=>{const key=`${p.x},${p.y}`,valid=!occupied.has(key)&&cellStatus(reduced,p.x,p.y,p.item.selection)==='free';occupied.add(key);return valid;});
+  const counts=new Map<string,number>();
+  const cells=positions.map(p=>footprintCells(p.x,p.y,selectionFootprint(state,p.item.selection),(p.item.rotation||0)+turn));
+  for(const group of cells)for(const cell of group){const key=`${cell.x},${cell.y}`;counts.set(key,(counts.get(key)||0)+1);}
+  return positions.map((p,i)=>cells[i].every(cell=>counts.get(`${cell.x},${cell.y}`)===1)&&cellStatus(reduced,p.x,p.y,p.item.selection,selectionFootprint(state,p.item.selection),(p.item.rotation||0)+turn)==='free');
 }

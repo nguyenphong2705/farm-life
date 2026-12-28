@@ -1,4 +1,9 @@
 import { isModelKind, type ModelKind } from './modelCatalog';
+import type { RetailListing, WorkshopState } from './systems/production';
+import type { QuestProgress } from './systems/quests';
+import { recordQuest } from './systems/quests';
+import type { OrdersProgress } from './systems/orders';
+import type { HelperContract } from './systems/helpers';
 export type CropId = 'carrot' | 'corn' | 'sunflower' | 'watermelon' | 'strawberry';
 export type PlotStatus = 'empty' | 'growing' | 'ready';
 export type StructureId = 'coop' | 'barn' | 'sheep' | 'bakery' | 'dairy' | 'stand' | 'hostel' | 'restaurant' | 'fast_food';
@@ -6,9 +11,9 @@ export type StructureId = 'coop' | 'barn' | 'sheep' | 'bakery' | 'dairy' | 'stan
 export type ZoneId = 'center' | 'west_bank' | 'north_orchard' | 'south_dock' | 'west_meadow' | 'east_hills' | 'south_meadow' | 'north_highlands';
 export type ObstacleKind = 'tree_wild' | 'rock' | 'bush';
 export interface Obstacle { id: string; x: number; y: number; kind: ObstacleKind; }
-export interface ModelDecoration { id:string; kind:ModelKind; x:number; y:number; rotation:number; }
+export interface ModelDecoration { id:string; kind:ModelKind; x:number; y:number; rotation:number; visualScale?:number; }
 export type HouseKind = 'large' | 'small' | 'wooden';
-export interface House { id:string; kind:HouseKind; x:number; y:number; rotation:number; }
+export interface House { id:string; kind:HouseKind; x:number; y:number; rotation:number; visualScale?:number; }
 export const HOUSE_TYPES:Record<HouseKind,{name:string;cost:number}> = {large:{name:'Nhà lớn',cost:1500},small:{name:'Nhà nhỏ',cost:700},wooden:{name:'Nhà gỗ',cost:450}};
 export type WaterFacilityKind = 'well' | 'water_tank';
 export interface WaterFacility { id: string; kind: WaterFacilityKind; x: number; y: number; }
@@ -19,8 +24,8 @@ export const BRIDGE_COSTS: Record<BridgeKind, number> = { wood: 500, wide: 1100 
 export interface Decoration { id: number; x: number; y: number; kind: 'path' | 'fence'; rotation: number; }
 export const ZONES: Record<ZoneId, { name: string; level: number; cost: number; x: number; y: number }> = { center: {name:'Khu Trung Tâm',level:1,cost:0,x:4,y:4}, west_bank: {name:'Bờ Tây Qua Sông',level:4,cost:800,x:-6,y:4}, north_orchard: {name:'Vườn Đồi Phía Bắc',level:8,cost:1800,x:4,y:-6}, south_dock: {name:'Bến Sông Giao Thương',level:12,cost:3500,x:4,y:14}, west_meadow: {name:'Đồng Cỏ Phía Tây',level:10,cost:3000,x:-15,y:4}, east_hills: {name:'Đồi Du Lịch Phía Đông',level:12,cost:4500,x:14,y:4}, south_meadow: {name:'Thảo Nguyên Phía Nam',level:14,cost:6000,x:4,y:20}, north_highlands: {name:'Cao Nguyên Phía Bắc',level:16,cost:7500,x:4,y:-12} };
 export interface Plot { id: number; x: number; y: number; unlocked: boolean; crop?: CropId; plantedAt?: number; watered: boolean; }
-export interface Structure { id: StructureId; x: number; y: number; unlocked: boolean; level: number; timer: number; rotation?: number; }
-export interface Order { id: number; title: string; needs: Partial<Record<CropId | 'egg' | 'milk' | 'wool' | 'cake' | 'cheese', number>>; reward: number; xp: number; }
+export interface Structure { id: StructureId; x: number; y: number; unlocked: boolean; level: number; timer: number; rotation?: number; visualScale?:number; }
+export interface Order { id: number; title: string; needs: Partial<Record<CropId | 'egg' | 'milk' | 'wool' | 'cake' | 'cheese' | 'baked_goods', number>>; reward: number; xp: number; }
 export type WorkerRole = 'farm' | 'livestock' | 'bakery' | 'dairy';
 export const WORKER_DAY_MS = 24 * 60 * 60 * 1000;
 export const WORKER_DAILY_COST = 50;
@@ -28,6 +33,15 @@ export const WORKER_ROLES: WorkerRole[] = ['farm', 'livestock', 'bakery', 'dairy
 export interface Sprinkler { id: number; x: number; y: number; }
 export interface BoatOrder { needs: Order['needs']; reward: number; xp: number; expiresAt: number; }
 export interface GameState {
+  utility?: { energy:number; water:number; lastAt:number };
+  tourism?: { visits:number; revenue:number };
+  unlockedDistrictLots: string[];
+  townIncomeAt: number;
+  helper?: HelperContract;
+  ordersProgress?: OrdersProgress;
+  questProgress?: QuestProgress;
+  workshops?: Record<string,WorkshopState>;
+  retail?: RetailListing[];
   village?: { trainClaimedCycle:number; artisan:{recipe:string;readyAt:number}[]; questDay:string; questsClaimed:string[] };
   buildingLevels: { well: number; storage: number }; sprinklers: Sprinkler[]; workers: WorkerRole[]; workerCrop: CropId; workerContracts: Partial<Record<WorkerRole, number>>; boatOrder: BoatOrder | null; nextBoatAt: number; weather: { effects: boolean }; productionQueues: Partial<Record<'bakery'|'dairy', number[]>>;
   unlockedZones: ZoneId[]; obstacles: Obstacle[]; resources: { wood: number; stone: number }; decorations: Decoration[]; bridges: Bridge[]; waterFacilities: WaterFacility[]; houses: House[]; modelDecorations: ModelDecoration[];
@@ -53,7 +67,7 @@ export const STRUCTURES: Record<StructureId, { name: string; icon: string; cost:
 const KEY = 'sunnybrook-farm-save-v1';
 const freshPlots = (): Plot[] => Array.from({ length: 12 }, (_, i) => ({ id: i, x: i % 4, y: Math.floor(i / 4), unlocked: i < 2, watered: false }));
 const freshStructures = (): Structure[] => (Object.keys(STRUCTURES) as StructureId[]).map((id, i) => ({ id, x: 4 + (i % 3) * 1.25, y: 1 + Math.floor(i / 3) * 1.35, unlocked: id === 'stand', level: 1, timer: 0 }));
-export const newGame = (): GameState => ({ buildingLevels: {well:1,storage:1}, sprinklers: [], workers: [], workerCrop: 'carrot', workerContracts: {}, boatOrder: null, nextBoatAt: 0, weather: {effects:true}, productionQueues: {}, unlockedZones: ['center'], obstacles: [], resources: {wood:0,stone:0}, decorations: [], bridges: [], waterFacilities: [], houses: [], modelDecorations: [], money: 180, xp: 0, level: 1, water: 10, maxWater: 10, storage: 0, maxStorage: 30, inventory: {}, plots: freshPlots(), structures: freshStructures(), unlockedPads: [], orders: makeOrders(), hired: false, farmerLevel: 1, speedLevel: 1, sound: true, lastSaved: Date.now(), tutorial: 0 });
+export const newGame = (): GameState => ({ unlockedDistrictLots: [], townIncomeAt: Date.now(), helper:undefined, ordersProgress:undefined, questProgress:undefined, workshops:{}, retail:[], buildingLevels: {well:1,storage:1}, sprinklers: [], workers: [], workerCrop: 'carrot', workerContracts: {}, boatOrder: null, nextBoatAt: 0, weather: {effects:true}, productionQueues: {}, unlockedZones: ['center'], obstacles: [], resources: {wood:0,stone:0}, decorations: [], bridges: [], waterFacilities: [], houses: [], modelDecorations: [], money: 180, xp: 0, level: 1, water: 10, maxWater: 10, storage: 0, maxStorage: 30, inventory: {}, plots: freshPlots(), structures: freshStructures(), unlockedPads: [], orders: makeOrders(), hired: false, farmerLevel: 1, speedLevel: 1, sound: true, lastSaved: Date.now(), tutorial: 0 });
 
 function makeOrders(): Order[] {
   const pool = [
@@ -78,7 +92,9 @@ export function normalizeGame(value: Partial<GameState>): GameState {
   if (value.hired) roles.add('farm');
   const workerContracts: Partial<Record<WorkerRole, number>> = {};
   for (const role of roles) { const until = value.workerContracts?.[role]; workerContracts[role] = typeof until === 'number' && Number.isFinite(until) ? until : Date.now() + WORKER_DAY_MS; }
-  return { ...base, ...value, structures, hired: false, workers: [...roles], workerCrop: value.workerCrop && value.workerCrop in CROPS ? value.workerCrop : 'carrot', workerContracts, buildingLevels: { ...base.buildingLevels, ...value.buildingLevels }, sprinklers: Array.isArray(value.sprinklers) ? value.sprinklers : [], boatOrder: value.boatOrder || null, nextBoatAt: value.nextBoatAt || 0, weather: { ...base.weather, ...value.weather }, productionQueues: value.productionQueues || {}, unlockedZones: Array.isArray(value.unlockedZones) ? Array.from(new Set<ZoneId>(['center', ...value.unlockedZones.filter(z => z in ZONES)])) : ['center'], obstacles: Array.isArray(value.obstacles) ? value.obstacles : [], resources: { wood: Number(value.resources?.wood) || 0, stone: Number(value.resources?.stone) || 0 }, decorations: Array.isArray(value.decorations) ? value.decorations : [], modelDecorations: Array.isArray(value.modelDecorations) ? value.modelDecorations.filter(d=>d && typeof d.id==='string' && Number.isFinite(d.x) && Number.isFinite(d.y) && isModelKind(d.kind)).map(d=>({...d,rotation:Number.isInteger(d.rotation)?d.rotation:0})) : [], houses: Array.isArray(value.houses) ? value.houses.filter(h=>h && typeof h.id==='string' && Number.isFinite(h.x) && Number.isFinite(h.y) && (h.kind==='large'||h.kind==='small'||h.kind==='wooden')).map(h=>({...h,rotation:Number.isInteger(h.rotation)?h.rotation:0})) : [], waterFacilities: Array.isArray(value.waterFacilities) ? value.waterFacilities.filter(f=>f && typeof f.id==='string' && Number.isFinite(f.x) && Number.isFinite(f.y) && (f.kind==='well'||f.kind==='water_tank')) : [], bridges: Array.isArray(value.bridges) ? value.bridges.filter(b=>b && typeof b.id==='string' && Number.isInteger(b.y) && (b.kind==='wood'||b.kind==='wide')) : [] };
+  const tourism=value.tourism&&Number.isFinite(value.tourism.visits)&&Number.isFinite(value.tourism.revenue)?{visits:Math.max(0,value.tourism.visits),revenue:Math.max(0,value.tourism.revenue)}:undefined;
+  const utility=value.utility&&Number.isFinite(value.utility.energy)&&Number.isFinite(value.utility.water)&&Number.isFinite(value.utility.lastAt)?{energy:Math.max(0,Math.floor(value.utility.energy)),water:Math.max(0,Math.floor(value.utility.water)),lastAt:Math.max(0,value.utility.lastAt)}:undefined;
+  return { ...base, ...value, tourism, utility, unlockedDistrictLots: Array.isArray(value.unlockedDistrictLots) ? [...new Set(value.unlockedDistrictLots.filter((id): id is string => typeof id === 'string'))] : [], townIncomeAt: typeof value.townIncomeAt === 'number' && Number.isFinite(value.townIncomeAt) ? value.townIncomeAt : Date.now(), structures, hired: false, workers: [...roles], workerCrop: value.workerCrop && value.workerCrop in CROPS ? value.workerCrop : 'carrot', workerContracts, buildingLevels: { ...base.buildingLevels, ...value.buildingLevels }, sprinklers: Array.isArray(value.sprinklers) ? value.sprinklers : [], boatOrder: value.boatOrder || null, nextBoatAt: value.nextBoatAt || 0, weather: { ...base.weather, ...value.weather }, productionQueues: value.productionQueues || {}, unlockedZones: Array.isArray(value.unlockedZones) ? Array.from(new Set<ZoneId>(['center', ...value.unlockedZones.filter(z => z in ZONES)])) : ['center'], obstacles: Array.isArray(value.obstacles) ? value.obstacles : [], resources: { wood: Number(value.resources?.wood) || 0, stone: Number(value.resources?.stone) || 0 }, decorations: Array.isArray(value.decorations) ? value.decorations : [], modelDecorations: Array.isArray(value.modelDecorations) ? value.modelDecorations.filter(d=>d && typeof d.id==='string' && Number.isFinite(d.x) && Number.isFinite(d.y) && isModelKind(d.kind)).map(d=>({...d,rotation:Number.isInteger(d.rotation)?d.rotation:0})) : [], houses: Array.isArray(value.houses) ? value.houses.filter(h=>h && typeof h.id==='string' && Number.isFinite(h.x) && Number.isFinite(h.y) && (h.kind==='large'||h.kind==='small'||h.kind==='wooden')).map(h=>({...h,rotation:Number.isInteger(h.rotation)?h.rotation:0})) : [], waterFacilities: Array.isArray(value.waterFacilities) ? value.waterFacilities.filter(f=>f && typeof f.id==='string' && Number.isFinite(f.x) && Number.isFinite(f.y) && (f.kind==='well'||f.kind==='water_tank')) : [], bridges: Array.isArray(value.bridges) ? value.bridges.filter(b=>b && typeof b.id==='string' && Number.isInteger(b.y) && (b.kind==='wood'||b.kind==='wide')) : [] };
 }
 // Simulate up to 24 hours of worker tasks on return. Deadlines and crop times
 // must already be translated to the same clock as start/end.
@@ -97,7 +113,7 @@ export function advanceOfflineWorkers(state: GameState, start: number, end: numb
     }
     if (state.workers.includes('farm')) for (const plot of state.plots) {
       if (!plot.unlocked) continue;
-      if (plot.crop && statusOf(plot, now) === 'ready') { const crop = CROPS[plot.crop]; giveItem(state, plot.crop, 1); state.money += crop.sell; addXp(state, crop.xp); plot.crop = undefined; plot.watered = false; changed = true; }
+      if (plot.crop && statusOf(plot, now) === 'ready' && totalInventory(state)<state.maxStorage) { const crop = CROPS[plot.crop]; giveItem(state, plot.crop, 1); state.money += crop.sell; addXp(state, crop.xp); recordQuest(state,'harvest',1,now);recordQuest(state,'revenue',crop.sell,now);plot.crop = undefined; plot.watered = false; changed = true; }
       if (!plot.crop && state.money >= CROPS[state.workerCrop].seed) { state.money -= CROPS[state.workerCrop].seed; plot.crop = state.workerCrop; plot.plantedAt = now; plot.watered = false; changed = true; }
       if (plot.crop && !plot.watered) { if (state.water <= 0) state.water = state.maxWater; if (state.water > 0) { state.water--; plot.watered = true; changed = true; } }
     }
@@ -113,7 +129,7 @@ export function advanceOfflineWorkers(state: GameState, start: number, end: numb
   return changed;
 }
 export function loadGame(): GameState {
-  try { const raw = localStorage.getItem(KEY); if (!raw) return newGame(); const s = normalizeGame(JSON.parse(raw)); const now = Date.now(); const savedAt = s.lastSaved; const offline = Math.min(86400, Math.max(0, (now - savedAt) / 1000)); advanceOfflineWorkers(s, savedAt, now); const standCount = s.structures.filter(x => x.id === 'stand' && x.unlocked).length; if (offline > 10 && standCount) s.money += Math.floor(offline / 10) * 8; s.lastSaved = Date.now(); return s; } catch { return newGame(); }
+  try { const raw = localStorage.getItem(KEY); if (!raw) return newGame(); const s = normalizeGame(JSON.parse(raw)); const now = Date.now(); const savedAt = s.lastSaved; advanceOfflineWorkers(s, savedAt, now); s.lastSaved = Date.now(); return s; } catch { return newGame(); }
 }
 // Contracts are paid in advance; a failed renewal stops that worker without debt.
 export function settleWorkerWages(state: GameState, now: number): boolean {

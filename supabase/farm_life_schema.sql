@@ -131,4 +131,56 @@ $$;
 revoke all on function public.farm_is_admin(), public.farm_admin_players(), public.farm_admin_codes(), public.farm_admin_create_code(text, integer, integer, timestamptz), public.farm_admin_toggle_code(text, boolean), public.farm_redeem_code(text) from public, anon;
 grant execute on function public.farm_is_admin(), public.farm_admin_players(), public.farm_admin_codes(), public.farm_admin_create_code(text, integer, integer, timestamptz), public.farm_admin_toggle_code(text, boolean), public.farm_redeem_code(text) to authenticated;
 
+-- Source: supabase/migrations/20261226000000_farm_events.sql
+-- Event flags are readable through the authenticated RPC; only a manually
+-- assigned farm administrator may update them.
+create table if not exists public.farm_events (
+  id boolean primary key default true check (id),
+  double_xp boolean not null default false,
+  upgrade_discount boolean not null default false
+);
+insert into public.farm_events(id) values (true) on conflict do nothing;
+alter table public.farm_events enable row level security;
+revoke all on public.farm_events from public, anon, authenticated;
+create or replace function public.farm_get_events()
+returns table(double_xp boolean, upgrade_discount boolean)
+language sql stable security definer set search_path = '' as $$
+  select e.double_xp, e.upgrade_discount from public.farm_events e where e.id;
+$$;
+create or replace function public.farm_admin_set_events(p_double_xp boolean, p_upgrade_discount boolean)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.farm_is_admin() then raise exception 'Không có quyền quản trị'; end if;
+  update public.farm_events set double_xp = p_double_xp, upgrade_discount = p_upgrade_discount where id;
+end;
+$$;
+revoke all on function public.farm_get_events(), public.farm_admin_set_events(boolean, boolean) from public, anon;
+grant execute on function public.farm_get_events(), public.farm_admin_set_events(boolean, boolean) to authenticated;
+
+-- Source: supabase/migrations/20261229000000_farm_save_cas.sql
+-- Optional concurrency primitive; legacy clients still use direct writes.
+create or replace function public.farm_save_compare_and_set(
+  p_expected_updated_at timestamptz, p_state jsonb
+) returns table(applied boolean, current_updated_at timestamptz)
+language plpgsql security invoker set search_path = '' as $$
+declare v_player_id text; v_updated_at timestamptz;
+begin
+  if auth.uid() is null then raise exception 'Vui lòng đăng nhập'; end if;
+  if p_state is null or jsonb_typeof(p_state) <> 'object' then raise exception 'Dữ liệu lưu không hợp lệ'; end if;
+  v_player_id := auth.uid()::text;
+  if p_expected_updated_at is null then
+    insert into public.farm_saves(player_id,state) values (v_player_id,p_state)
+      on conflict (player_id) do nothing returning updated_at into v_updated_at;
+  else
+    update public.farm_saves set state=p_state where player_id=v_player_id and updated_at=p_expected_updated_at
+      returning updated_at into v_updated_at;
+  end if;
+  if found then return query select true,v_updated_at; return; end if;
+  select s.updated_at into v_updated_at from public.farm_saves s where s.player_id=v_player_id;
+  return query select false,v_updated_at;
+end;
+$$;
+revoke all on function public.farm_save_compare_and_set(timestamptz,jsonb) from public, anon;
+grant execute on function public.farm_save_compare_and_set(timestamptz,jsonb) to authenticated;
+
 COMMIT;
