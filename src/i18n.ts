@@ -165,6 +165,7 @@ Object.assign(translations, {
   'Sắp xếp tự động': 'Arrange automatically', 'Không có công trình phù hợp để sắp xếp.': 'No buildings can be arranged.',
   'Bố cục đã thay đổi, hãy thử lại.': 'The layout changed. Please try again.', 'Đã sắp xếp công trình.': 'Buildings arranged.',
   'Không thể hoàn tác vì vị trí hoặc công trình đã thay đổi.': 'Cannot undo because a building or its previous location has changed.',
+  'Vòng quay': 'Ferris wheel', 'Vòng ngựa gỗ': 'Carousel', 'Đài phun nước': 'Fountain', 'Tượng': 'Statue', 'Đèn đường': 'Street lamp', 'Nhà kính': 'Greenhouse',
 });
 const entries = Object.entries(translations).sort((a, b) => b[0].length - a[0].length);
 export function tr(text: string): string {

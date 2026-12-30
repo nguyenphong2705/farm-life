@@ -1,6 +1,9 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useGLTF } from '@react-three/drei';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { normalizeModelScale } from './normalizeModelScale';
 import type { GraphicsPreset } from '../graphics/CinematicPostFX';
 import { setVisualActorPose, withinVisualDistance, type VisualActorKind, type VisualActorPose } from '../systems/visualMotion';
 
@@ -11,6 +14,28 @@ export const LIVING_LIMITS:Record<GraphicsPreset,{residents:number;carriers:numb
   ultra:{residents:8,carriers:4,cyclists:3,animals:5,birds:6,distance:100},
   cinematic:{residents:10,carriers:4,cyclists:3,animals:6,birds:8,distance:120},
 };
+
+function MeadowSheep({index,distance}:{index:number;distance:number}) {
+  const gltf=useGLTF(index%2?'/models/animal-sheep-b.glb':'/models/animal-sheep-a.glb');
+  const model=useMemo(()=>{const object=cloneSkeleton(gltf.scene);return {object,...normalizeModelScale(object,{w:.7,h:.7,targetHeight:.75},1)};},[gltf.scene]);
+  const group=useRef<THREE.Group>(null);
+  const pose=useMemo(()=>({x:0,y:0,z:0,heading:0,activity:'idle'} as VisualActorPose),[]);
+  useFrame(({clock,camera})=>{setVisualActorPose(pose,'animal',index,clock.elapsedTime);if(group.current){group.current.visible=withinVisualDistance(pose.x,pose.z,camera.position.x,camera.position.z,distance);group.current.position.set(pose.x,0,pose.z);group.current.rotation.y=pose.heading;}});
+  return <group ref={group} raycast={()=>null}><group position={model.offset} scale={model.scale}><primitive object={model.object} dispose={null}/></group></group>;
+}
+
+const RESIDENT_MODELS=['person-villager.glb','person-woman-a.glb','person-woman-b.glb','person-man.glb','person-business.glb','person-teacher.glb','person-adventurer.glb','person-swat.glb'] as const;
+function ResidentModel({index,distance}:{index:number;distance:number}) {
+  const gltf=useGLTF(`/models/${RESIDENT_MODELS[index%RESIDENT_MODELS.length]}`);
+  const model=useMemo(()=>{const object=cloneSkeleton(gltf.scene);object.traverse(child=>{if((child as THREE.SkinnedMesh).isSkinnedMesh)child.frustumCulled=false;});return {object,...normalizeModelScale(object,{w:.65,h:.65,targetHeight:.9},1)};},[gltf.scene]);
+  const mixer=useMemo(()=>new THREE.AnimationMixer(model.object),[model]);
+  const clips=useMemo(()=>({walk:gltf.animations.find(clip=>/(?:^|[|_])walk$/i.test(clip.name)),idle:gltf.animations.find(clip=>/(?:^|[|_])idle$/i.test(clip.name))}),[gltf.animations]);
+  const group=useRef<THREE.Group>(null),action=useRef<THREE.AnimationAction|null>(null);
+  const pose=useMemo(()=>({x:0,y:0,z:0,heading:0,activity:'idle'} as VisualActorPose),[]);
+  useEffect(()=>()=>{mixer.stopAllAction();mixer.uncacheRoot(model.object);action.current=null;},[mixer,model]);
+  useFrame(({clock,camera},dt)=>{setVisualActorPose(pose,'resident',index,clock.elapsedTime);if(!group.current)return;const visible=withinVisualDistance(pose.x,pose.z,camera.position.x,camera.position.z,distance);group.current.visible=visible;if(!visible)return;group.current.position.set(pose.x,0,pose.z);group.current.rotation.y=pose.heading;const clip=pose.activity==='walking'?clips.walk??clips.idle:clips.idle??clips.walk;if(clip){const next=mixer.clipAction(clip);if(next!==action.current){action.current?.fadeOut(.15);next.reset().fadeIn(.15).play();action.current=next;}mixer.update(Math.min(dt,.1));}});
+  return <group ref={group} raycast={()=>null}><group position={model.offset} scale={model.scale}><primitive object={model.object} dispose={null}/></group></group>;
+}
 
 /** Decorative fixed-size pools; no game state or network writes. */
 export function LivingActors({preset}:{preset:GraphicsPreset}) {
@@ -36,7 +61,8 @@ export function LivingActors({preset}:{preset:GraphicsPreset}) {
         set(w,wingCount++,p.x-.12,p.y,p.z,.3,.035,.1,p.heading,flap);
         set(w,wingCount++,p.x+.12,p.y,p.z,.3,.035,.1,p.heading,-flap);continue;
       }
-      const animal=actor.kind==='animal',cycling=actor.kind==='cyclist',moving=p.activity==='walking'||p.activity==='traveling';
+      if(actor.kind==='animal'||actor.kind==='resident')continue;
+      const animal=false,cycling=actor.kind==='cyclist',moving=p.activity==='walking'||p.activity==='traveling';
       const bob=moving?Math.abs(Math.sin(clock.elapsedTime*6+actor.index))*.025:0;
       const work=p.activity==='working'?Math.sin(clock.elapsedTime*3)*.14:0;
       const rest=p.activity==='resting'?-.1:0;
@@ -53,6 +79,8 @@ export function LivingActors({preset}:{preset:GraphicsPreset}) {
   });
   const count=actors.length;
   return <group dispose={null}>
+    <Suspense fallback={null}>{Array.from({length:cfg.animals},(_,index)=><MeadowSheep key={index} index={index} distance={cfg.distance}/>)}</Suspense>
+    <Suspense fallback={null}>{Array.from({length:cfg.residents},(_,index)=><ResidentModel key={index} index={index} distance={cfg.distance}/>)}</Suspense>
     <instancedMesh ref={body} args={[resources.box,resources.material,count]} frustumCulled={false} raycast={()=>null}/>
     <instancedMesh ref={head} args={[resources.sphere,resources.material,count]} frustumCulled={false} raycast={()=>null}/>
     <instancedMesh ref={legs} args={[resources.box,resources.dark,count*2]} frustumCulled={false} raycast={()=>null}/>

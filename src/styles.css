@@ -106,3 +106,15 @@ body.photoMode .cameraModes button:not([data-mode=photo]){display:none}
 @media(max-width:700px){.shell{grid-template-rows:auto minmax(0,1fr) auto}.topStats{width:100%;justify-content:space-between;flex-wrap:nowrap;overflow-x:auto}.topStats div{flex:none}.topActions{flex:none}.alpineDashboard{top:46px;left:8px;right:8px;display:flex;max-height:none;overflow-x:auto}.alpineDashboard button{flex:none;padding:6px 8px;font-size:10px}.cameraModes{top:82px}.panel{width:min(360px,calc(100vw - 16px));max-height:calc(100% - var(--header-height,84px) - 74px)}.decorFilters{grid-template-columns:1fr 1fr}}
 @media(prefers-reduced-motion:reduce){.alpineDashboard button{transition:none}}
 .tourismNote{padding:9px;border-radius:8px;background:#e3eed8;color:#31563c;font-size:12px}.tourismGrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}.tourismGrid div{padding:10px;background:#fffaf0;border:1px solid #e0d6bc;border-radius:9px}.tourismGrid small,.tourismGrid strong{display:block}.tourismGrid small{font-size:10px;color:#5c7461}.tourismGrid strong{margin-top:4px;color:#173e30;font-size:18px}
+
+.countryHomes{padding:16px;border:1px solid #d9c7a1;border-radius:16px;background:linear-gradient(145deg,#fbf4e3,#edf1dc)}
+.countryHomesIntro{margin-bottom:12px;color:#57442b}.countryHomesIntro p{margin:4px 0 0;font-size:12px;color:#786a50}.countryHomeCard{width:100%;display:flex;align-items:center;gap:10px;text-align:left;margin:7px 0;padding:10px;border:1px solid #d9c8a7;border-radius:10px;background:#fffaf0;color:#54432f;cursor:pointer}.countryHomeCard:hover{background:#f3ead5;border-color:#a98555}.countryHomeCard:focus-visible{outline:3px solid #8a9f62;outline-offset:2px}.countryHomeCard>span{flex:1}.countryHomeCard b,.countryHomeCard small{display:block}.countryHomeCard small{margin-top:3px;color:#82755d}.countryHomeCard strong{color:#80613a}
+
+/* Keep the collapsed guide and its button aligned inside the game viewport. */
+.tip .tipHeader{min-width:0;align-items:center}
+.tip .tipHeader strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tip .tipToggle{margin:0;flex:0 0 32px;width:32px;height:32px;padding:0;line-height:1;border-radius:50%}
+.tip.collapsed{max-width:min(320px,calc(100% - 150px));overflow:hidden}
+.batchBar{max-width:calc(100% - 16px);overflow-x:auto;overscroll-behavior-x:contain}
+@media(max-width:700px){.tip.collapsed{max-width:calc(100% - 130px)}.cameraModes{max-width:calc(100% - 16px);right:8px}.panel{right:8px;max-width:calc(100% - 16px)}}
+@media(max-height:500px){.alpineDashboard{max-height:30%}.tip:not(.collapsed){max-height:40%;overflow:auto}}

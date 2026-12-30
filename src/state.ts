@@ -33,6 +33,7 @@ export const WORKER_ROLES: WorkerRole[] = ['farm', 'livestock', 'bakery', 'dairy
 export interface Sprinkler { id: number; x: number; y: number; }
 export interface BoatOrder { needs: Order['needs']; reward: number; xp: number; expiresAt: number; }
 export interface GameState {
+  countrysideLayoutVersion?: number;
   utility?: { energy:number; water:number; lastAt:number };
   tourism?: { visits:number; revenue:number };
   unlockedDistrictLots: string[];

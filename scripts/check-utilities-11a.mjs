@@ -8,6 +8,14 @@ try{
   const {villageAppeal}=await vite.ssrLoadModule('/src/village.ts');
   const {cellStatus}=await vite.ssrLoadModule('/src/placement.ts');
   const {constructionSnapshot,applyConstructionChange}=await vite.ssrLoadModule('/src/constructionHistory.ts');
+  const windmills=['windmill_tower','windmill_mill','windmill_country','windmill_valley'];
+  const windFarm=newGame(),emptyLayout={modelDecorations:[]};
+  for(const [i,kind] of windmills.entries())windFarm.modelDecorations.push({id:kind,kind,x:i*3,y:0,rotation:0});
+  assert.equal(utilitySummary(windFarm).generation,12);
+  assert.ok(utilityLayoutChanged(emptyLayout,windFarm));
+  settleUtilities(windFarm,100_000);settleUtilities(windFarm,160_000);
+  assert.equal(windFarm.utility.energy,12);
+  assert.deepEqual(normalizeGame(JSON.parse(JSON.stringify(windFarm))).modelDecorations.map(item=>item.kind),windmills);
   const state=newGame(),legacy=JSON.parse(JSON.stringify(state)),start=100_000;
   assert.equal(settleUtilities(state,start),false);assert.equal(state.utility,undefined);
   const add=(kind,id=kind)=>state.modelDecorations.push({id,kind,x:4,y:4,rotation:0});

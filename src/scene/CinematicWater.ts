@@ -9,6 +9,7 @@ export interface CinematicWaterConfig {
   bridgeZ?: number;
   portalZ?: number;
   segments?: number;
+  stream?: boolean;
 }
 
 export class CinematicWater {
@@ -23,6 +24,7 @@ export class CinematicWater {
     this.material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      side: config.stream ? THREE.DoubleSide : THREE.FrontSide,
       uniforms: {
         uTime: { value: 0 },
         uSunDir: { value: new THREE.Vector3(-0.6, 0.4, -0.6).normalize() },
@@ -95,7 +97,7 @@ export class CinematicWater {
           vec3 L = normalize(uSunDir);
 
           // Độ sâu tăng dần từ bờ vào giữa dòng
-          float edgeDist = clamp(1.0 - abs(vWorldPos.x - uCenterX) / max(uHalfWidth, 0.01), 0.0, 1.0);
+          float edgeDist = ${config.stream ? 'clamp(1.0 - abs(vUv.x * 2.0 - 1.0), 0.0, 1.0)' : 'clamp(1.0 - abs(vWorldPos.x - uCenterX) / max(uHalfWidth, 0.01), 0.0, 1.0)'};
           float depthFactor = smoothstep(0.0, 0.65, edgeDist);
           vec3 waterCol = mix(uShallowColor, uDeepColor, depthFactor);
 
@@ -133,8 +135,8 @@ export class CinematicWater {
 
   }
 
-  update(deltaSeconds: number, sunDirection: THREE.Vector3, isNight: boolean): void {
-    this.material.uniforms.uTime.value += deltaSeconds;
+  update(deltaSeconds: number, sunDirection: THREE.Vector3, isNight: boolean, elapsed?:number): void {
+    this.material.uniforms.uTime.value = elapsed ?? this.material.uniforms.uTime.value + deltaSeconds;
     this.material.uniforms.uSunDir.value.copy(sunDirection);
     this.material.uniforms.uSkyColor.value.setHex(isNight ? 0x1d2d45 : 0x9bc4e8);
     this.material.uniforms.uSunColor.value.setHex(isNight ? 0x8fb8ff : 0xffd9a0);

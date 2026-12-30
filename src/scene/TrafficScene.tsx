@@ -1,6 +1,10 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useGLTF } from '@react-three/drei';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { normalizeModelScale } from './normalizeModelScale';
+import { southRoadBridgeHeight } from './southRoadBridgeHeight';
 import type { GameState } from '../state';
 import type { GraphicsPreset } from '../graphics/CinematicPostFX';
 import { createFleet, CROSSING_X, ROAD_CROSS_Z, trafficEnabled, updateTraffic, type VehicleState } from '../systems/traffic';
@@ -9,34 +13,36 @@ import { trainPath } from './trainPath';
 import { trainProgress } from '../village';
 
 type Resources = ReturnType<typeof makeResources>;
+function VehicleModel({kind}:{kind:VehicleState['kind']}) {
+  const van=kind==='bus',url=kind==='truck'?'/models/vehicle-truck.glb':van?'/models/vehicle-van.glb':'/models/vehicle-car.glb';
+  const gltf=useGLTF(url);
+  const model=useMemo(()=>{const object=cloneSkeleton(gltf.scene);object.traverse(child=>{if((child as THREE.Mesh).isMesh){child.castShadow=true;child.receiveShadow=true;}});return {object,...normalizeModelScale(object,{w:van?1.65:kind==='truck'?1.45:1.12,h:van?1.65:kind==='truck'?1.45:1.12,targetHeight:van?.65:.58},1)};},[gltf.scene,kind,van]);
+  return <group rotation={[0,van?Math.PI/2:0,0]}><group position={model.offset} scale={model.scale}><primitive object={model.object} dispose={null}/></group></group>;
+}
 function makeResources(){
   const box=new THREE.BoxGeometry(1,1,1),wheel=new THREE.CylinderGeometry(.12,.12,.11,12);
   const bodies=[0xe9e3d2,0x263f5a,0x7d3038,0xadb5b4].map(color=>new THREE.MeshStandardMaterial({color,roughness:.55,metalness:.12}));
   return {box,wheel,bodies,glass:new THREE.MeshStandardMaterial({color:0x263d46,roughness:.28,metalness:.08}),rubber:new THREE.MeshStandardMaterial({color:0x202323,roughness:.9}),front:new THREE.MeshStandardMaterial({color:0xf6e8c1,emissive:0xffcb72,emissiveIntensity:0,roughness:.6}),rear:new THREE.MeshStandardMaterial({color:0x96343a,emissive:0xd02020,emissiveIntensity:0,roughness:.65})};
 }
 function Vehicle({vehicle,resources,light}:{vehicle:VehicleState;resources:Resources;light:boolean}){
-  const group=useRef<THREE.Group>(null),wheels=useRef<(THREE.Group|null)[]>([]),spot=useRef<THREE.SpotLight>(null);
+  const group=useRef<THREE.Group>(null),spot=useRef<THREE.SpotLight>(null);
   const {scene}=useThree();
   const target=useMemo(()=>{const node=new THREE.Object3D();node.position.set(0,.2,4);return node;},[]);
   const length=vehicle.kind==='bus'?1.75:vehicle.kind==='truck'?1.5:1.12;
-  const height=vehicle.kind==='bus'?.56:vehicle.kind==='truck'?.48:.34;
   useFrame(({clock},dt)=>{
     if(!group.current)return;
     const cross=vehicle.road==='cross';
     const x=cross?vehicle.position:(vehicle.road==='west'?-6.5:4.5)+vehicle.direction*.28;
     const z=cross?ROAD_CROSS_Z+vehicle.direction*.27:vehicle.position;
-    group.current.position.set(x,.14+Math.sin(clock.elapsedTime*8)*vehicle.speed*.008,z);
+    group.current.position.set(x,Math.max(.14,southRoadBridgeHeight(x,z))+Math.sin(clock.elapsedTime*8)*vehicle.speed*.008,z);
     const desired=cross?vehicle.direction*Math.PI/2:(vehicle.direction>0?0:Math.PI);
     const difference=Math.atan2(Math.sin(desired-group.current.rotation.y),Math.cos(desired-group.current.rotation.y));
     group.current.rotation.y+=difference*Math.min(1,dt*5);
-    for(let i=0;i<4;i++){const wheel=wheels.current[i];if(wheel)wheel.rotation.x=vehicle.wheelAngle;}
     if(spot.current){const mood=scene.userData.farmAtmosphere as {isNight?:boolean;mood?:string}|undefined;spot.current.intensity=mood?.isNight||mood?.mood==='sunset'?2:0;}
   });
   const body=resources.bodies[[0xe9e3d2,0x263f5a,0x7d3038,0xadb5b4].indexOf(vehicle.color)]||resources.bodies[0];
   return <group ref={group} dispose={null}>
-    <mesh geometry={resources.box} material={body} position={[0,.16,0]} scale={[.56,.25,length]} castShadow receiveShadow/>
-    <mesh geometry={resources.box} material={vehicle.kind==='truck'?body:resources.glass} position={[0,.16+height*.55,vehicle.kind==='truck'?-.13:-.03]} scale={[.46,height*.6,length*.53]} castShadow receiveShadow/>
-    {[-1,1].flatMap((side,i)=>[-1,1].map((end,j)=><group key={`${side}:${end}`} ref={node=>{wheels.current[i*2+j]=node;}} position={[side*.29,.11,end*(length*.32)]}><mesh geometry={resources.wheel} material={resources.rubber} rotation={[0,0,Math.PI/2]} castShadow/></group>))}
+    <Suspense fallback={<mesh geometry={resources.box} material={body} position={[0,.16,0]} scale={[.56,.25,length]}/>}><VehicleModel kind={vehicle.kind}/></Suspense>
     {[-1,1].map(side=><group key={side}><mesh geometry={resources.box} material={resources.front} position={[side*.19,.19,length/2+.006]} scale={[.1,.07,.03]}/><mesh geometry={resources.box} material={resources.rear} position={[side*.19,.19,-length/2-.006]} scale={[.1,.07,.03]}/></group>)}
     {light&&<><primitive object={target}/><spotLight ref={spot} position={[0,.24,length/2]} target={target} color="#ffe4af" distance={5} angle={.5} penumbra={.7} intensity={0}/></>}
   </group>;

@@ -14,5 +14,5 @@ export function panCamera(camera:CameraState,dx:number,dy:number) {
   const scale=42*camera.zoom, sin=Math.sin(camera.yaw), cos=Math.cos(camera.yaw);
   const depth=dy/Math.sin(camera.pitch);
   camera.x=Math.max(-24,Math.min(23,camera.x+(-cos*dx-sin*depth)/scale));
-  camera.y=Math.max(-20,Math.min(46,camera.y+(sin*dx-cos*depth)/scale));
+  camera.y=Math.max(-20,Math.min(50,camera.y+(sin*dx-cos*depth)/scale));
 }

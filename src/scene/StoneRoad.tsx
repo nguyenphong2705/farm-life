@@ -30,5 +30,8 @@ export function StoneRoad({ row }: { row: number }) {
         <planeGeometry args={[length, 1.15]}/>
         <meshStandardMaterial map={texture} roughness={.92}/>
       </mesh>)}
+    {[-3.05,.05].map((x,i)=><mesh key={`ramp:${x}`} position={[x,.10,row]} rotation={[0,0,i===0?.12:-.12]} receiveShadow raycast={()=>null}>
+      <boxGeometry args={[1,.12,1.15]}/><meshStandardMaterial color="#a9a69a" roughness={.92}/>
+    </mesh>)}
   </group>;
 }

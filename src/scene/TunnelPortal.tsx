@@ -1,6 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useGLTF } from '@react-three/drei';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { RIVER_TUNNEL, TRAIN_TUNNEL } from './trainPath';
 
 function opening(path: THREE.Path, radius: number, spring: number) {
@@ -48,6 +50,14 @@ function stoneTextures() {
   return { color, bump, roughness };
 }
 
+function RailPortalFacade() {
+  const gltf=useGLTF('/models/rail-tunnel-archway.glb');
+  const object=useMemo(()=>{const model=cloneSkeleton(gltf.scene);model.traverse(node=>{if((node as THREE.Mesh).isMesh){node.castShadow=true;node.receiveShadow=true;}});return model;},[gltf.scene]);
+  // The arch spans local X. Its feet are below the asset origin, so raise
+  // them to track level while matching the existing tunnel opening.
+  return <group position={[0,1.029,0]} scale={[.15,.14,.15]}><primitive object={object} dispose={null}/></group>;
+}
+
 export function TunnelPortal({ x, z, river = false }: { x: number; z: number; river?: boolean }) {
   const { scene } = useThree();
   const lamp = useRef<THREE.MeshStandardMaterial>(null);
@@ -58,16 +68,16 @@ export function TunnelPortal({ x, z, river = false }: { x: number; z: number; ri
   useFrame(() => { if (lamp.current) { const light = scene.userData.farmAtmosphere as { isNight?: boolean; mood?: string } | undefined; lamp.current.emissiveIntensity = light?.isNight ? 1.8 : light?.mood === 'sunset' ? .8 : .2; } });
   const top = spring + halfWidth;
   return <group position={[x, 0, z]}>
-    <mesh geometry={geometry.facade} rotation={[0, Math.PI, 0]} castShadow receiveShadow>
+    {river ? <mesh geometry={geometry.facade} rotation={[0, Math.PI, 0]} castShadow receiveShadow>
       <meshStandardMaterial map={textures.color} bumpMap={textures.bump} bumpScale={.045} roughnessMap={textures.roughness} roughness={.96}/>
-    </mesh>
+    </mesh> : <Suspense fallback={null}><RailPortalFacade/></Suspense>}
     <mesh geometry={geometry.lining} position={[0, 0, -1.4]} rotation={[0, Math.PI, 0]} receiveShadow>
       <meshStandardMaterial color="#202726" roughness={.9} side={THREE.DoubleSide}/>
     </mesh>
     <mesh position={[0, top / 2, -17.55]}><planeGeometry args={[halfWidth * 2, top + .2]}/><meshBasicMaterial color="#05070a"/></mesh>
-    <mesh position={[0, geometry.wallHeight + .06, -.5]} castShadow receiveShadow><boxGeometry args={[geometry.wallWidth + .2, .15, 1.15]}/><meshStandardMaterial color="#777f78" roughness={.9}/></mesh>
-    {[-1, 1].map(side=><mesh key={side} position={[side * (halfWidth + .83), geometry.wallHeight / 2, -.4]} rotation={[0, side * .13, 0]} castShadow receiveShadow><boxGeometry args={[.4, geometry.wallHeight, 1.45]}/><meshStandardMaterial map={textures.color} bumpMap={textures.bump} bumpScale={.035} roughnessMap={textures.roughness} roughness={.96}/></mesh>)}
-    {Array.from({ length: 11 }, (_, i) => {
+    {river&&<mesh position={[0, geometry.wallHeight + .06, -.5]} castShadow receiveShadow><boxGeometry args={[geometry.wallWidth + .2, .15, 1.15]}/><meshStandardMaterial color="#777f78" roughness={.9}/></mesh>}
+    {river&&[-1, 1].map(side=><mesh key={side} position={[side * (halfWidth + .83), geometry.wallHeight / 2, -.4]} rotation={[0, side * .13, 0]} castShadow receiveShadow><boxGeometry args={[.4, geometry.wallHeight, 1.45]}/><meshStandardMaterial map={textures.color} bumpMap={textures.bump} bumpScale={.035} roughnessMap={textures.roughness} roughness={.96}/></mesh>)}
+    {river&&Array.from({ length: 11 }, (_, i) => {
       const a = Math.PI * (i + .5) / 11, radius = halfWidth + .13;
       return <mesh key={i} position={[Math.cos(a) * radius, spring + Math.sin(a) * radius, .08]} rotation={[0, 0, a - Math.PI / 2]} castShadow receiveShadow><boxGeometry args={[.16, .27, .16]}/><meshStandardMaterial color={i % 3 ? '#91948b' : '#a0a196'} roughness={.88}/></mesh>;
     })}

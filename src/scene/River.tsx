@@ -31,7 +31,7 @@ export function River({ bridgeRow, dims, segments }: { bridgeRow?: number; dims:
   useFrame(({ clock }, delta) => {
     const t = clock.elapsedTime;
     const light = scene.userData.farmAtmosphere as { sunDirection: THREE.Vector3; isNight: boolean } | undefined;
-    water.update(Math.min(delta, .1), light?.sunDirection ?? fallbackSun, light?.isNight ?? false);
+    water.update(Math.min(delta, .1), light?.sunDirection ?? fallbackSun, light?.isNight ?? false, clock.elapsedTime);
     if (mist.current) mist.current.position.z = -28.7 + Math.sin(t * .35) * .12;
     fish.current?.children.forEach((child, i) => {
       child.position.x = dims.riverCenterX + Math.sin(t * .45 + i * 2.1) * dims.riverHalfWidth * .5;

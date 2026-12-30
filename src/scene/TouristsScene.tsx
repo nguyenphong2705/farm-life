@@ -6,6 +6,7 @@ import type { GraphicsPreset } from '../graphics/CinematicPostFX';
 import { setTouristPose, touristCount, touristDestinations, TOURIST_LIMITS, type TouristPose } from '../systems/tourists';
 import { withinVisualDistance } from '../systems/visualMotion';
 import { LIVING_LIMITS } from './LivingActors';
+import { southRoadBridgeHeight } from './southRoadBridgeHeight';
 
 const colors=[0x4e6f82,0x9a604b,0x5a795b,0xb69352,0x76627d,0x64848d];
 export function TouristsScene({state,preset}:{state:GameState;preset:GraphicsPreset}){
@@ -23,18 +24,19 @@ export function TouristsScene({state,preset}:{state:GameState;preset:GraphicsPre
     for(let i=0;i<count.current;i++){
       const target=targets.current.length&&i%4!==0?targets.current[i%targets.current.length]:undefined;setTouristPose(pose,i,now,target);
       if(!withinVisualDistance(pose.x,pose.z,camera.position.x,camera.position.z,LIVING_LIMITS[preset].distance))continue;
+      const bridgeY=southRoadBridgeHeight(pose.x,pose.z);
       const gait=pose.walking?Math.sin(clock.elapsedTime*7+i*1.7):0,bob=pose.walking?Math.abs(gait)*.018:0;
-      dummy.rotation.set(0,pose.heading,0);dummy.position.set(pose.x,.34+bob,pose.z);dummy.scale.set(.27,.32,.17);dummy.updateMatrix();b.setMatrixAt(visible,dummy.matrix);
-      dummy.position.y=.62+bob;dummy.scale.set(.12,.12,.12);dummy.updateMatrix();h.setMatrixAt(visible,dummy.matrix);
-      dummy.position.y=.75+bob;dummy.scale.set(.135,.07,.135);dummy.updateMatrix();cap.setMatrixAt(visible,dummy.matrix);
-      dummy.position.set(pose.x-Math.sin(pose.heading)*.12,.38+bob,pose.z-Math.cos(pose.heading)*.12);dummy.scale.set(.19,.23,.09);dummy.updateMatrix();bag.setMatrixAt(visible,dummy.matrix);
+      dummy.rotation.set(0,pose.heading,0);dummy.position.set(pose.x,.34+bob+bridgeY,pose.z);dummy.scale.set(.27,.32,.17);dummy.updateMatrix();b.setMatrixAt(visible,dummy.matrix);
+      dummy.position.y=.62+bob+bridgeY;dummy.scale.set(.12,.12,.12);dummy.updateMatrix();h.setMatrixAt(visible,dummy.matrix);
+      dummy.position.y=.75+bob+bridgeY;dummy.scale.set(.135,.07,.135);dummy.updateMatrix();cap.setMatrixAt(visible,dummy.matrix);
+      dummy.position.set(pose.x-Math.sin(pose.heading)*.12,.38+bob+bridgeY,pose.z-Math.cos(pose.heading)*.12);dummy.scale.set(.19,.23,.09);dummy.updateMatrix();bag.setMatrixAt(visible,dummy.matrix);
       const sideX=Math.cos(pose.heading)*.07,sideZ=-Math.sin(pose.heading)*.07;
-      dummy.position.set(pose.x-sideX,.12+bob,pose.z-sideZ);dummy.rotation.set(gait*.42,pose.heading,0);dummy.scale.set(.085,.22,.09);dummy.updateMatrix();l.setMatrixAt(visible,dummy.matrix);
-      dummy.position.set(pose.x+sideX,.12+bob,pose.z+sideZ);dummy.rotation.set(-gait*.42,pose.heading,0);dummy.updateMatrix();r.setMatrixAt(visible,dummy.matrix);
+      dummy.position.set(pose.x-sideX,.12+bob+bridgeY,pose.z-sideZ);dummy.rotation.set(gait*.42,pose.heading,0);dummy.scale.set(.085,.22,.09);dummy.updateMatrix();l.setMatrixAt(visible,dummy.matrix);
+      dummy.position.set(pose.x+sideX,.12+bob+bridgeY,pose.z+sideZ);dummy.rotation.set(-gait*.42,pose.heading,0);dummy.updateMatrix();r.setMatrixAt(visible,dummy.matrix);
       const armX=Math.cos(pose.heading)*.18,armZ=-Math.sin(pose.heading)*.18;
-      dummy.position.set(pose.x-armX,.36+bob,pose.z-armZ);dummy.rotation.set(-gait*.45,pose.heading,0);dummy.scale.set(.07,.27,.075);dummy.updateMatrix();al.setMatrixAt(visible,dummy.matrix);
-      dummy.position.set(pose.x+armX,.36+bob,pose.z+armZ);dummy.rotation.set(gait*.45,pose.heading,0);dummy.updateMatrix();ar.setMatrixAt(visible,dummy.matrix);
-      dummy.rotation.set(0,0,0);dummy.position.set(pose.x,.63,pose.z);const sparkle=pose.photo&&Math.sin(clock.elapsedTime*5+i*3)>.96?.11:0;dummy.scale.setScalar(sparkle);dummy.updateMatrix();f.setMatrixAt(visible,dummy.matrix);visible++;
+      dummy.position.set(pose.x-armX,.36+bob+bridgeY,pose.z-armZ);dummy.rotation.set(-gait*.45,pose.heading,0);dummy.scale.set(.07,.27,.075);dummy.updateMatrix();al.setMatrixAt(visible,dummy.matrix);
+      dummy.position.set(pose.x+armX,.36+bob+bridgeY,pose.z+armZ);dummy.rotation.set(gait*.45,pose.heading,0);dummy.updateMatrix();ar.setMatrixAt(visible,dummy.matrix);
+      dummy.rotation.set(0,0,0);dummy.position.set(pose.x,.63+bridgeY,pose.z);const sparkle=pose.photo&&Math.sin(clock.elapsedTime*5+i*3)>.96?.11:0;dummy.scale.setScalar(sparkle);dummy.updateMatrix();f.setMatrixAt(visible,dummy.matrix);visible++;
     }
     b.count=h.count=cap.count=bag.count=l.count=r.count=al.count=ar.count=f.count=visible;
     b.instanceMatrix.needsUpdate=h.instanceMatrix.needsUpdate=cap.instanceMatrix.needsUpdate=bag.instanceMatrix.needsUpdate=l.instanceMatrix.needsUpdate=r.instanceMatrix.needsUpdate=al.instanceMatrix.needsUpdate=ar.instanceMatrix.needsUpdate=f.instanceMatrix.needsUpdate=true;

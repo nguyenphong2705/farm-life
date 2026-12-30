@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const southCreekPath = new THREE.CatmullRomCurve3([
   new THREE.Vector3(37,2.08,-12),new THREE.Vector3(35,.38,7),new THREE.Vector3(32,.11,24),
   new THREE.Vector3(24,.11,30),new THREE.Vector3(16,.11,32),new THREE.Vector3(9,.11,35),
-  new THREE.Vector3(3,.11,37),new THREE.Vector3(-.8,.11,37),
+  new THREE.Vector3(3,.09,37),new THREE.Vector3(-1.5,.09,37),
 ],false,'centripetal');
 const reserved=new Set<string>();
 for(let i=0;i<=600;i++){

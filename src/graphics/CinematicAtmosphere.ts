@@ -28,10 +28,10 @@ interface MoodConfig {
 
 const MOOD_PRESETS: Record<CinematicMood, MoodConfig> = {
   alpineDay: {
-    elevationDeg: 45, azimuthDeg: -105, sunColor: 0xfff2d8, sunIntensity: 3.1,
-    hemiSky: 0x79b3e8, hemiGround: 0x31502a, hemiIntensity: .7,
-    fogColor: 0xb9d7ed, fogDensity: 0, turbidity: 1.8, rayleigh: 1.4,
-    mieCoefficient: .002, mieDirectionalG: .75, exposure: 1.04, isNight: false,
+    elevationDeg: 44, azimuthDeg: -108, sunColor: 0xfff4db, sunIntensity: 3.3,
+    hemiSky: 0x87c2f5, hemiGround: 0x3b6332, hemiIntensity: .78,
+    fogColor: 0xc2def2, fogDensity: 0, turbidity: 1.9, rayleigh: 1.45,
+    mieCoefficient: .0022, mieDirectionalG: .76, exposure: 1.08, isNight: false,
   },
   dawn: {
     elevationDeg: 14,

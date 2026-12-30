@@ -4,6 +4,7 @@ import type { GameState } from '../state';
 export const UTILITY_KINDS:readonly UtilityKind[]=['wind_generator','solar_array','hydro_plant','energy_storage','water_pump','water_reservoir'];
 const MINUTE=60_000, MAX_OFFLINE_MINUTES=240;
 export function isUtilityKind(kind:string):kind is UtilityKind{return (UTILITY_KINDS as readonly string[]).includes(kind);}
+export function isUtilityModel(kind:string):boolean{return !!MODEL_CATALOG[kind as keyof typeof MODEL_CATALOG]?.utility;}
 export function utilitySummary(state:GameState){
   const counts:Record<UtilityKind,number>={wind_generator:0,solar_array:0,hydro_plant:0,energy_storage:0,water_pump:0,water_reservoir:0};
   for(const item of state.modelDecorations){const kind=MODEL_CATALOG[item.kind]?.utility;if(kind)counts[kind]++;}
@@ -31,7 +32,7 @@ export function settleUtilities(state:GameState,now:number):boolean {
 /** Close the previous production interval before changing the utility layout. */
 export function checkpointUtilities(state:GameState,now:number):boolean {const changed=settleUtilities(state,now);if(state.utility&&state.utility.lastAt!==now){state.utility.lastAt=now;return true;}return changed;}
 export function utilityLayoutChanged(a:Pick<GameState,'modelDecorations'>,b:Pick<GameState,'modelDecorations'>):boolean {
-  const signature=(s:Pick<GameState,'modelDecorations'>)=>s.modelDecorations.filter(item=>isUtilityKind(item.kind)).map(item=>`${item.id}:${item.kind}`).sort().join('|');
+  const signature=(s:Pick<GameState,'modelDecorations'>)=>s.modelDecorations.filter(item=>isUtilityModel(item.kind)).map(item=>`${item.id}:${item.kind}`).sort().join('|');
   return signature(a)!==signature(b);
 }
 export function drawUtilityWater(state:GameState):number {

@@ -14,7 +14,7 @@ function building(state:GameState, selected:BuildingSelection) {
 function position(item:{x:number;y:number;rotation?:number}):Position {return {x:item.x,y:item.y,rotation:item.rotation||0};}
 function matches(a:Position,b:Position){return a.x===b.x&&a.y===b.y&&a.rotation===b.rotation;}
 function district(kind:string):DistrictId|null {
-  if(['large','small','wooden','large_house','small_house','wooden_house'].includes(kind))return 'chalet';
+  if(['large','small','wooden','large_house','small_house','wooden_house','prairie_shed','pixel_cottage','fantasy_inn','log_cabin','country_cabin','alpine_chalet','alpine_church'].includes(kind))return 'chalet';
   if(['market','stand','fast_food','restaurant','town_house'].includes(kind))return 'commerce';
   if(['barn','open_barn','stable','coop','sheep'].includes(kind))return 'farm';
   if(['factory','forge','bakery','dairy'].includes(kind))return 'industry';
@@ -26,7 +26,7 @@ export function planTownArrangement(state:GameState):TownMove[] {
   const draft=structuredClone(state), moves:TownMove[]=[];
   const items: {selection:BuildingSelection;kind:string}[] = [
     ...draft.houses.map(item=>({selection:{kind:'house' as const,id:item.id},kind:item.kind})),
-    ...draft.modelDecorations.filter(item=>!item.id.startsWith('town:')).map(item=>({selection:{kind:'modelDecoration' as const,id:item.id},kind:item.kind})),
+    ...draft.modelDecorations.map(item=>({selection:{kind:'modelDecoration' as const,id:item.id},kind:item.kind})),
     ...draft.structures.filter(item=>item.unlocked).map(item=>({selection:{kind:'structure' as const,id:item.id},kind:item.id})),
   ];
   for(const entry of items){
@@ -36,7 +36,8 @@ export function planTownArrangement(state:GameState):TownMove[] {
     // items in place so an undo never has to recreate an invalid placement.
     if(cellStatus(draft,before.x,before.y,entry.selection,fp,before.rotation)!=='free')continue;
     let target:Position|undefined;
-    for(const lot of TOWN_LOTS.filter(candidate=>candidate.districtId===area)){
+    const west=area==='chalet'||area==='farm';
+    for(const lot of TOWN_LOTS.filter(candidate=>candidate.districtId===area&&(west?candidate.x<0:candidate.x>=0))){
       const rotation=lot.x<0?0:2;
       for(let radius=0;radius<=4&&!target;radius++)for(let dy=-radius;dy<=radius&&!target;dy++)for(let dx=-radius;dx<=radius;dx++){
         if(Math.abs(dx)+Math.abs(dy)!==radius)continue;

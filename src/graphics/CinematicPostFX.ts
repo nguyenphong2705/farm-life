@@ -24,7 +24,7 @@ export interface PresetConfig {
 
 export const GRAPHICS_PRESETS: Record<GraphicsPreset, PresetConfig> = {
   cinematic: {
-    maxPixelRatio: 2,
+    maxPixelRatio: 1.5,
     shadowMapSize: 2048,
     csmCascades: 3,
     enableBloom: true,
@@ -35,7 +35,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, PresetConfig> = {
     particleDensity: 1, waterSegments: 140, renderDistance: 2500,
   },
   ultra: {
-    maxPixelRatio: 2,
+    maxPixelRatio: 1.5,
     shadowMapSize: 2048,
     csmCascades: 3,
     enableBloom: true,

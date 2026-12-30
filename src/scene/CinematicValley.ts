@@ -97,14 +97,14 @@ export function sampleValleyHeight(x: number, z: number, dims: ValleyDimensions)
   const strata = Math.max(0, Math.sin(side * .68 + macro * 5)) * (1.5 + ridge * 2.5);
   const cliff = THREE.MathUtils.smoothstep(side, 5, 15) * (46 + ridge * 24 + macro * 10 + strata);
   const hill = (center:number,width:number) => Math.exp(-Math.pow((x-center)/width,2));
-  const portalRock = Math.min(1, hill(-TRAIN_PORTAL_X,7.4)*.93 + hill(dims.riverCenterX,6.8) + hill(TRAIN_PORTAL_X,8)*.96 + .08*Math.max(0,Math.sin(x*.19+z*.08)));
-  const northStart = THREE.MathUtils.smoothstep(-z, dims.flatHalfDepth - 1, dims.flatHalfDepth + 1);
-  const northEnd = 1 - THREE.MathUtils.smoothstep(-z, dims.flatHalfDepth + 19, dims.flatHalfDepth + 28);
+  const portalRock = Math.min(1.02, hill(-TRAIN_PORTAL_X,10.2)*.94 + hill(dims.riverCenterX,10.6)*.98 + hill(TRAIN_PORTAL_X,10.2)*.94 + .03*Math.max(0,Math.sin(x*.15+z*.07)));
+  const northStart = THREE.MathUtils.smoothstep(-z, dims.flatHalfDepth - 1, dims.flatHalfDepth + 3.5);
+  const northEnd = 1 - THREE.MathUtils.smoothstep(-z, dims.flatHalfDepth + 20, dims.flatHalfDepth + 30);
   // A low bank conceals the rear rail loop while leaving the distant skyline open.
   const railBank = THREE.MathUtils.smoothstep(-z, dims.flatHalfDepth + 19, dims.flatHalfDepth + 23)
     * (1 - THREE.MathUtils.smoothstep(-z, dims.flatHalfDepth + 32, dims.flatHalfDepth + 36))
     * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 29, 36)) * 5;
-  return Math.max(talus + cliff, 11 * portalRock * northStart * northEnd, railBank);
+  return Math.max(talus + cliff, 11.4 * portalRock * northStart * northEnd, railBank);
 }
 
 const portalCutout = /* glsl */ `
@@ -241,12 +241,12 @@ export function createCinematicValleyMesh(
         float midGrass = vFbm(vWorldPos.xz * 0.19);
         float microBlade = vNoise(vWorldPos.xz * 2.6);
 
-        vec3 lushGrass = vec3(0.18, 0.38, 0.035);
-        vec3 dryMeadow = vec3(0.28, 0.48, 0.05);
-        vec3 deepMoss  = vec3(0.09, 0.25, 0.025);
-        vec3 valleyCol = mix(deepMoss, lushGrass, smoothstep(0.25, 0.72, macroPatch));
-        valleyCol = mix(valleyCol, dryMeadow, smoothstep(0.55, 0.88, midGrass) * 0.45);
-        valleyCol *= (0.90 + 0.20 * microBlade);
+        vec3 lushGrass = vec3(0.22, 0.45, 0.055);
+        vec3 dryMeadow = vec3(0.35, 0.56, 0.08);
+        vec3 deepMoss  = vec3(0.11, 0.30, 0.035);
+        vec3 valleyCol = mix(deepMoss, lushGrass, smoothstep(0.22, 0.72, macroPatch));
+        valleyCol = mix(valleyCol, dryMeadow, smoothstep(0.50, 0.86, midGrass) * 0.48);
+        valleyCol *= (0.91 + 0.19 * microBlade);
 
         // Đất ẩm & sỏi cát dọc hai bên bờ sông
         float riverEdge = abs(vWorldPos.x - uRiverX) - uRiverHalfW;
@@ -276,6 +276,10 @@ export function createCinematicValleyMesh(
         cliffCol *= (0.68 + 0.36 * crevice);
 
         float rockBlend = smoothstep(0.16, 0.36, slope + (rockTex - 0.5) * 0.14);
+        float tunnelHillsMask = (1.0 - smoothstep(-31.0, -28.0, vWorldPos.z))
+                              * (1.0 - smoothstep(32.5, 36.5, abs(vWorldPos.x)))
+                              * (1.0 - smoothstep(11.5, 16.0, h));
+        rockBlend *= (1.0 - tunnelHillsMask * 0.88);
         vec3 surfaceCol = mix(valleyCol, cliffCol, rockBlend);
 
         // 3. Tuyết mịn trên đỉnh cao & sườn hứng tuyết

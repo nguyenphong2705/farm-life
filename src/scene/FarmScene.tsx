@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
-import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { tr } from '../i18n';
@@ -13,7 +13,7 @@ import { trainProgress } from '../village';
 import { River } from './River';
 import { CinematicScene } from '../graphics/CinematicScene';
 import { StoneRoad } from './StoneRoad';
-import { createCinematicValleyMesh, type ValleyDimensions } from './CinematicValley';
+import { createCinematicValleyMesh, sampleValleyHeight, type ValleyDimensions } from './CinematicValley';
 import { AlpineInstances } from './AlpineInstances';
 import { AtmosphereScene } from '../graphics/AtmosphereScene';
 import { CropSparkles } from './CropSparkles';
@@ -33,7 +33,8 @@ import { TownInstances, TOWN_INSTANCE_KINDS } from './TownInstances';
 import { townBuildProgress } from '../systems/townBuildFx';
 import { GRID_MIN_Z, GRID_MAX_Z, SOUTH_RAIL_Z, SOUTH_ROAD_BRIDGE_Z } from '../mapBounds';
 import { SouthCreek } from './SouthCreek';
-import { creekBanks } from './southCreekPath';
+import { creekBanks, southCreekPath } from './southCreekPath';
+import { southRoadBridgeHeight } from './southRoadBridgeHeight';
 import { TrafficScene } from './TrafficScene';
 import { TouristsScene } from './TouristsScene';
 import { LivingActors } from './LivingActors';
@@ -41,9 +42,24 @@ import { MountainRail } from './MountainRail';
 import { NatureDecoration } from './NatureDecoration';
 import { StreetLights } from './StreetLights';
 import { UtilityModel } from './UtilityModel';
+import { ScenicLandmarks } from './ScenicLandmarks';
 
 export interface SceneBridge { state: GameState; player: {x:number;y:number;tx:number;ty:number}; camera: CameraState; cameraMode:CameraMode; placementFootprint:Footprint; helperEnabled:boolean; helperChanged:()=>void; arranging:boolean; bridgeMode:BridgeKind|null; selection:Selection|null; preview:{x:number;y:number}|null; previewModel?:ModelKind|null; batchCells?:{x:number;y:number;valid:boolean;selected?:boolean}[]; camera3d?:THREE.Camera; scene3d?:THREE.Scene; }
-function PlacementGrid({bridge}:{bridge:SceneBridge}) { return <group>{bridge.bridgeMode ? Array.from({length:GRID_MAX_Z-GRID_MIN_Z+1},(_,i)=>{const y=i+GRID_MIN_Z,status=bridgeStatus(bridge.state,-1,y,bridge.bridgeMode!);return <mesh key={y} position={[-1.5,.24,y]} rotation={[-Math.PI/2,0,0]} renderOrder={2}><planeGeometry args={[1.8,.88]}/><meshBasicMaterial color={status==='free'?'#50e385':status==='locked'?'#f6c34f':'#ed655c'} transparent opacity={.55} depthWrite={false}/></mesh>}) : Array.from({length:48*(GRID_MAX_Z-GRID_MIN_Z+1)},(_,i)=>{const x=i%48-24,y=Math.floor(i/48)+GRID_MIN_Z,zone=zoneAt(x,y);if(!zone||!bridge.state.unlockedZones.includes(zone))return null;const status=cellStatus(bridge.state,x,y,bridge.selection,bridge.placementFootprint),hover=bridge.preview?.x===x&&bridge.preview.y===y;return <mesh key={i} position={[x,.2,y]} rotation={[-Math.PI/2,0,0]} renderOrder={2}><planeGeometry args={[hover?.99:.88,hover?.99:.88]}/><meshBasicMaterial color={status==='free'?'#50e385':'#ed655c'} transparent opacity={hover?.85:.25} depthWrite={false}/></mesh>})}</group> }
+function PlacementGrid({bridge}:{bridge:SceneBridge}) {
+  const mesh=useRef<THREE.InstancedMesh>(null);
+  // Game state is mutated in place, so the snapshot deliberately excludes hover
+  // while including every field that affects placement checks.
+  const {state,selection,placementFootprint,bridgeMode}=bridge;
+  const key=JSON.stringify([state.unlockedZones,state.unlockedPads,state.modelDecorations,state.houses,state.waterFacilities,state.sprinklers,state.obstacles,state.decorations,state.plots,state.structures.map(s=>[s.id,s.x,s.y,s.rotation,s.unlocked,s.visualScale]),state.bridges,selection,placementFootprint,bridgeMode]);
+  const cells=useMemo(()=>{
+    const result:{x:number;y:number;color:string}[]=[];
+    if(bridgeMode){for(let y=GRID_MIN_Z;y<=GRID_MAX_Z;y++){const status=bridgeStatus(state,-1,y,bridgeMode);result.push({x:-1.5,y,color:status==='free'?'#50e385':status==='locked'?'#f6c34f':'#ed655c'});}return result;}
+    for(let y=GRID_MIN_Z;y<=GRID_MAX_Z;y++)for(let x=-24;x<24;x++){const zone=zoneAt(x,y);if(zone&&state.unlockedZones.includes(zone))result.push({x,y,color:cellStatus(state,x,y,selection,placementFootprint)==='free'?'#50e385':'#ed655c'});}
+    return result;
+  },[key]);
+  useLayoutEffect(()=>{const target=mesh.current;if(!target)return;const transform=new THREE.Object3D(),color=new THREE.Color();cells.forEach((cell,i)=>{const hover=!bridgeMode&&bridge.preview?.x===cell.x&&bridge.preview.y===cell.y;transform.position.set(cell.x,bridgeMode?.24:.2,cell.y);transform.rotation.set(-Math.PI/2,0,0);transform.scale.set(bridgeMode?1.8:hover?.99:.88,bridgeMode?.88:hover?.99:.88,1);transform.updateMatrix();target.setMatrixAt(i,transform.matrix);target.setColorAt(i,color.set(cell.color));});target.instanceMatrix.needsUpdate=true;if(target.instanceColor)target.instanceColor.needsUpdate=true;target.computeBoundingSphere();},[cells,bridgeMode,bridge.preview?.x,bridge.preview?.y]);
+  return <instancedMesh ref={mesh} args={[undefined,undefined,cells.length]} renderOrder={2} frustumCulled={false}><planeGeometry args={[1,1]}/><meshBasicMaterial transparent opacity={bridgeMode?.55:.25} depthWrite={false}/></instancedMesh>;
+}
 function FootprintPreview({bridge}:{bridge:SceneBridge}) {
   const p=bridge.preview;if(!p)return null;
   if(bridge.bridgeMode){const valid=bridgeStatus(bridge.state,p.x,p.y,bridge.bridgeMode)==='free';return <mesh position={[-1.5,.55,p.y]}><boxGeometry args={[3,1,bridge.bridgeMode==='wide'?2.8:.9]}/><meshBasicMaterial color={valid?'#50e385':'#ed655c'} transparent opacity={.45} depthWrite={false}/></mesh>;}
@@ -64,11 +80,14 @@ function useLabelTexture(name:string, detail?:string, sign=false) {
   },[name,detail,sign]);
   useEffect(()=>()=>texture.dispose(),[texture]);return texture;
 }
-function ObjectLabel({name,height=1.5,detail}:{name:string;height?:number;detail?:string}) {
+function VisibleObjectLabel({name,height,detail}:{name:string;height:number;detail?:string}) {
   const texture=useLabelTexture(name,detail);
+  return <sprite position={[0,height,0]} scale={[2.25,.56,1]} raycast={()=>null} renderOrder={3}><spriteMaterial map={texture} transparent depthWrite={false} depthTest={false}/></sprite>;
+}
+function ObjectLabel({name,height=1.5,detail}:{name:string;height?:number;detail?:string}) {
   const [show,setShow]=useState(()=>document.body.dataset.showNames==='true');
   useEffect(()=>{const update=()=>setShow(document.body.dataset.showNames==='true');window.addEventListener('farm-labels',update);return()=>window.removeEventListener('farm-labels',update);},[]);
-  return show?<sprite position={[0,height,0]} scale={[2.25,.56,1]} raycast={()=>null} renderOrder={3}><spriteMaterial map={texture} transparent depthWrite={false} depthTest={false}/></sprite>:null;
+  return show?<VisibleObjectLabel name={name} height={height} detail={detail}/>:null;
 }
 function ZoneSignText({name,level,cost}:{name:string;level:number;cost:number}) {
   const texture=useLabelTexture(name,`LV. ${level} · $${cost}`,true);
@@ -137,7 +156,7 @@ function WindowGlow({url,width,height}:{url:string;width:number;height:number}){
 function ModelPlacementPreview({bridge}:{bridge:SceneBridge}) {
   const kind=bridge.previewModel, p=bridge.preview;if(!kind||!p)return null;
   const info=MODEL_CATALOG[kind],fp=bridge.placementFootprint,shiftX=fp.w%2===0?.5:0,shiftY=fp.h%2===0?.5:0;
-  return <group position={[p.x+shiftX,.18,p.y+shiftY]}>{info.utility?<UtilityModel kind={info.utility}/>:info.procedural?<NatureDecoration kind={info.procedural}/>:<SafeModel url={`/models/${info.file}`} width={fp.w>1?fp.w*.9:info.width} height={fp.w>1?info.targetHeight:info.height} fallback={null}/>}</group>;
+  return <group position={[p.x+shiftX,.18,p.y+shiftY]}>{info.utility&&!info.file.startsWith('windmill-')?<UtilityModel kind={info.utility}/>:info.procedural?<NatureDecoration kind={info.procedural}/>:<SafeModel url={`/models/${info.file}`} width={fp.w>1?fp.w*.9:info.width} height={fp.w>1?info.targetHeight:info.height} fallback={null}/>}</group>;
 }
 function CreekBanks(){return <>{creekBanks.map((point,i)=><group key={i} position={[point.x,0,point.z]} rotation={[0,i*.83,0]}><SafeModel url={point.flower?'/models/flower-yellow.glb':'/models/rock-medium.glb'} width={point.flower?.45:.7} height={point.flower?.4:.45} fallback={null}/></group>)}</>;}
 function SouthernRoads(){return <group>{[-6.5,4.5].map(x=><group key={x}>
@@ -155,6 +174,15 @@ function WaterFacilityModel({kind}:{kind:'well'|'water_tank'}) {
 }
 function BridgeModel({y,kind,label=true}:{y:number;kind:BridgeKind;label?:boolean}) {
   return <group position={[-1.5,0,y]}><group scale={[1,1,kind==='wide'?1.8:.6]}><group rotation={[0,kind==='wood'?Math.PI/2:0,0]}><SafeModel url={kind==='wide'?MODEL.woodBridge:MODEL.wideDock} width={3.2} height={1.4} fallback={<Box position={[0,.12,0]} scale={[3,.24,kind==='wide'?1.2:2]} color="#ae7949"/>}/></group></group>{label&&<ObjectLabel name={kind==='wide'?'Cầu đường lớn':'Cầu gỗ'} height={1.5}/>}</group>;
+}
+function SouthernRoadBridge(){
+  return <group position={[-1.5,0,SOUTH_ROAD_BRIDGE_Z]}>
+    <mesh position={[0,.16,0]} castShadow receiveShadow><boxGeometry args={[3.2,.12,1.25]}/><meshStandardMaterial color="#939b98" roughness={.9}/></mesh>
+    {[-.65,.65].map(z=><group key={z} position={[0,0,z]}>
+      <mesh position={[0,.48,0]} castShadow><boxGeometry args={[3.2,.07,.07]}/><meshStandardMaterial color="#835a46" roughness={.85}/></mesh>
+      {[-1.45,-.7,0,.7,1.45].map(x=><mesh key={x} position={[x,.34,0]} castShadow><boxGeometry args={[.07,.3,.07]}/><meshStandardMaterial color="#835a46" roughness={.85}/></mesh>)}
+    </group>)}
+  </group>;
 }
 const BASE_VALLEY_DIMS = { totalSize:150, flatHalfWidth:34, flatHalfDepth:45, centerZ:15, riverCenterX:-1.5, riverHalfWidth:.7 };
 // The central area, including the railway, remains exactly at y=0.
@@ -182,6 +210,11 @@ function AlpineScenery({dims,preset}:{dims:ValleyDimensions;preset:GraphicsPrese
       <AlpineInstances url="/models/flower-purple.glb" count={Math.round(46*config.foliageDensity)} height={.5} wind dims={dims}/>
       <AlpineInstances url="/models/flower-yellow.glb" count={Math.round(46*config.foliageDensity)} height={.5} wind dims={dims}/>
     </Suspense></ModelErrorBoundary>
+    {detailsReady&&<ModelErrorBoundary fallback={null}><Suspense fallback={null}>
+      <AlpineInstances url="/models/alpine-pine-new.glb" count={Math.round(120+180*config.foliageDensity)} height={2.5} wind dims={dims}/>
+      <AlpineInstances url="/models/alpine-flower-bush.glb" count={Math.round(35+75*config.foliageDensity)} height={.7} wind dims={dims}/>
+      <AlpineInstances url="/models/alpine-grass-green.glb" count={Math.round(20+45*config.foliageDensity)} height={.5} wind dims={dims}/>
+    </Suspense></ModelErrorBoundary>}
     {Array.from({length:48},(_,i)=>{const x=(i%2?1:-1)*(25+(i%4)*.45),z=-20+(i*13%48);return <mesh key={i} position={[x,.05,z]} rotation={[-Math.PI/2,0,0]}><circleGeometry args={[.12,5]}/><meshBasicMaterial color={i%2?'#fff8d7':'#f5dc70'}/></mesh>})}
     {[-2.45,-.55].map(x=><mesh key={x} position={[x,.01,4]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[.4,66]}/><meshStandardMaterial color="#9b9b88"/></mesh>)}
     <TunnelPortal x={dims.riverCenterX} z={TUNNEL_PORTAL_Z} river/>
@@ -203,15 +236,34 @@ function MountainTrain({state}:{state:GameState}) {
   const headlight=useRef<THREE.SpotLight>(null),smoke=useRef<THREE.Mesh>(null),smokeMaterial=useRef<THREE.MeshBasicMaterial>(null);
   const lightTarget=useMemo(()=>{const target=new THREE.Object3D();target.position.set(5,.45,0);return target;},[]);
   const previousZ=useRef<number|null>(null),smokeUntil=useRef(0);
-  useFrame(({clock})=>{const now=Date.now(),departure=state.ordersProgress?.trainDepartedAt||0,elapsed=now-departure;const t=departure&&elapsed>=0&&elapsed<30000?.25+.75*elapsed/30000:trainProgress(now);for(let i=0;i<3;i++){const group=i===0?engine.current:i===1?carriage.current:carriage2.current;if(!group)continue;const u=(t-i*.015+1)%1;trainPath.getPointAt(u,point);trainPath.getTangentAt(u,tangent);group.position.set(point.x,.15,point.z);group.rotation.y=-Math.atan2(tangent.z,tangent.x);if(i===0){const z=point.z;if(previousZ.current!==null&&previousZ.current<TUNNEL_PORTAL_Z&&z>=TUNNEL_PORTAL_Z&&tangent.z>0)smokeUntil.current=clock.elapsedTime+1.4;previousZ.current=z;if(headlight.current)headlight.current.intensity=z<TUNNEL_PORTAL_Z+2&&z>TUNNEL_PORTAL_Z-18?5:0;}}if(smoke.current&&smokeMaterial.current){const remaining=Math.max(0,smokeUntil.current-clock.elapsedTime);smoke.current.visible=remaining>0;smoke.current.position.y=1.1+(1.4-remaining)*.3;smoke.current.scale.setScalar(.15+(1.4-remaining)*.18);smokeMaterial.current.opacity=remaining*.22;}});
+  const pathLength=useMemo(()=>trainPath.getLength(),[]);
+  useFrame(({clock})=>{const now=Date.now(),departure=state.ordersProgress?.trainDepartedAt||0,elapsed=now-departure;const t=departure&&elapsed>=0&&elapsed<30000?.25+.75*elapsed/30000:trainProgress(now);for(let i=0;i<3;i++){const group=i===0?engine.current:i===1?carriage.current:carriage2.current;if(!group)continue;const u=(t-(i===0?0:i===1?2.1:4.5)/pathLength+1)%1;trainPath.getPointAt(u,point);trainPath.getTangentAt(u,tangent);group.position.set(point.x,.15,point.z);group.rotation.y=-Math.atan2(tangent.z,tangent.x);if(i===0){const z=point.z;if(previousZ.current!==null&&previousZ.current<TUNNEL_PORTAL_Z&&z>=TUNNEL_PORTAL_Z&&tangent.z>0)smokeUntil.current=clock.elapsedTime+1.4;previousZ.current=z;if(headlight.current)headlight.current.intensity=z<TUNNEL_PORTAL_Z+2&&z>TUNNEL_PORTAL_Z-18?5:0;}}if(smoke.current&&smokeMaterial.current){const remaining=Math.max(0,smokeUntil.current-clock.elapsedTime);smoke.current.visible=remaining>0;smoke.current.position.y=1.1+(1.4-remaining)*.3;smoke.current.scale.setScalar(.15+(1.4-remaining)*.18);smokeMaterial.current.opacity=remaining*.22;}});
   return <group>
     <group position={[-1.5,.015,SOUTH_RAIL_Z]}><Box position={[0,.035,0]} scale={[2.8,.07,1.2]} color="#8d8271"/></group>
     {Array.from({length:240},(_,i)=>{const p=trainPath.getPointAt(i/240),next=trainPath.getPointAt((i+1)/240),t=trainPath.getTangentAt(i/240);const angle=-Math.atan2(t.z,t.x),length=p.distanceTo(next)+.04;if(p.z < -50 && next.z < -50)return null;return <group key={i} position={[(p.x+next.x)/2,.08,(p.z+next.z)/2]} rotation={[0,angle,0]}>{[-.28,.28].map(offset=><mesh key={offset} position={[0,0,offset]}><boxGeometry args={[length,.09,.09]}/><meshStandardMaterial color="#687778" metalness={.55} roughness={.55}/></mesh>)}{i%2===0&&<mesh position={[0,-.04,0]}><boxGeometry args={[.14,.08,p.z < -27 ? .86 : 1]}/><meshStandardMaterial color="#655b48"/></mesh>}</group>})}
-    <group ref={engine}><SafeModel url="/models/train-engine.glb" width={2.8} height={1.4} fallback={null}/><mesh position={[1.35,.6,0]}><sphereGeometry args={[.06,10,8]}/><meshStandardMaterial color="#fff2cb" emissive="#ffd27b" emissiveIntensity={1.5}/></mesh><primitive object={lightTarget}/><spotLight ref={headlight} position={[1.25,.6,0]} target={lightTarget} color="#ffdfaa" distance={9} angle={.4} penumbra={.7} intensity={0}/><mesh ref={smoke} visible={false} position={[.5,1.1,0]}><sphereGeometry args={[1,8,6]}/><meshBasicMaterial ref={smokeMaterial} color="#f1f2ed" transparent depthWrite={false}/></mesh></group>
-    <group ref={carriage}><SafeModel url="/models/train-carriage.glb" width={2.3} height={1.4} fallback={null}/></group>
-    <group ref={carriage2}><SafeModel url="/models/train-carriage.glb" width={2.3} height={1.4} fallback={null}/></group>
-    <group position={[trainPath.getPointAt(.25).x,0,trainPath.getPointAt(.25).z-2]}><Box position={[0,.15,0]} scale={[5,.3,1.5]} color="#b8b0a0"/><Box position={[0,.9,-.4]} scale={[3,1.5,.2]} color="#8c6548"/><ObjectLabel name="Nhà ga Thung lũng" height={2}/></group>
+    <group ref={engine}><group rotation={[0,Math.PI/2,0]}><SafeModel url="/models/valley-train-engine.glb" width={2.8} height={1.1} fallback={null}/></group><mesh position={[.8,.5,0]}><sphereGeometry args={[.06,10,8]}/><meshStandardMaterial color="#fff2cb" emissive="#ffd27b" emissiveIntensity={1.5}/></mesh><primitive object={lightTarget}/><spotLight ref={headlight} position={[.8,.5,0]} target={lightTarget} color="#ffdfaa" distance={9} angle={.4} penumbra={.7} intensity={0}/><mesh ref={smoke} visible={false} position={[.5,1.1,0]}><sphereGeometry args={[1,8,6]}/><meshBasicMaterial ref={smokeMaterial} color="#f1f2ed" transparent depthWrite={false}/></mesh></group>
+    <group ref={carriage}><SafeModel url="/models/valley-passenger-carriage.glb" width={2.3} height={1.4} fallback={null}/></group>
+    <group ref={carriage2}><SafeModel url="/models/valley-passenger-carriage.glb" width={2.3} height={1.4} fallback={null}/></group>
+    <RailCreekBridge/>
   </group>;
+}
+function RailCreekBridge() {
+  const crossing=useMemo(()=>{let best=southCreekPath.getPointAt(0),distance=Infinity;for(let i=0;i<=1000;i++){const p=southCreekPath.getPointAt(i/1000),d=Math.abs(p.x-TRAIN_PORTAL_X);if(d<distance){best=p;distance=d;}}return best;},[]);
+  // The model's deck is close to its top; sink the supports below the rails.
+  return <group position={[TRAIN_PORTAL_X,-1.34,crossing.z]} rotation={[0,Math.PI/2,0]}><SafeModel url="/models/rail-creek-bridge.glb" width={3.8} height={1.8} fallback={null}/></group>;
+}
+const RIDGE_COTTAGES = [
+  {kind:'log_cabin',x:-29,z:-37,rotation:.35,width:3.4,height:2.9},
+  {kind:'alpine_chalet',x:-12,z:-35,rotation:-.25,width:3.1,height:2.6},
+  {kind:'prairie_shed',x:11,z:-35,rotation:.2,width:2.8,height:2.5},
+  {kind:'alpine_church',x:28,z:-37,rotation:-.35,width:3.4,height:4},
+  {kind:'windmill_tower',x:-26,z:-42,rotation:.2,width:3,height:4},
+  {kind:'windmill_mill',x:13,z:-42,rotation:-.2,width:3.1,height:3.8},
+] as const satisfies readonly {kind:ModelKind;x:number;z:number;rotation:number;width:number;height:number}[];
+function RidgeCottages({dims}:{dims:ValleyDimensions}) {
+  return <group>{RIDGE_COTTAGES.map(item=><group key={item.kind} position={[item.x,sampleValleyHeight(item.x,item.z,dims)-.18,item.z]} rotation={[0,item.rotation,0]}>
+    <SafeModel url={`/models/${MODEL_CATALOG[item.kind].file}`} width={item.width} height={item.height} fallback={null}/>
+  </group>)}</group>;
 }
 function AlpineRidge({dims,preset}:{dims:ValleyDimensions;preset:GraphicsPreset}) {
   return <group>
@@ -222,6 +274,8 @@ function AlpineRidge({dims,preset}:{dims:ValleyDimensions;preset:GraphicsPreset}
     <StaubbachFall dims={dims} side={-1} z={10} width={1.1}/>
     <MountainRail dims={dims}/>
     <AlpineScenery dims={dims} preset={preset}/>
+    <ScenicLandmarks dims={dims}/>
+    <RidgeCottages dims={dims}/>
   </group>;
 }
 function FenceConnections({corners}:{corners:ReturnType<typeof getFenceCorners>}) {
@@ -237,6 +291,12 @@ function ProductMarker({kind,height=1.85}:{kind:'bakery'|'dairy'|'restaurant';he
   useFrame(({clock})=>{if(ref.current)ref.current.position.y=height+Math.sin(clock.elapsedTime*1.8)*.06;});
   return <group ref={ref} position={[0,height,0]}><SafeModel url={kind==='bakery'?MODEL.bakeryProduct:kind==='dairy'?MODEL.milkCarton:MODEL.restaurantFood} width={.5} height={.48} fallback={<Box position={[0,.2,0]} scale={[.35,.4,.3]} color={kind==='bakery'?'#d79b58':'#f8f4e5'}/>}/></group>;
 }
+function PlacedStreetLight({modern}:{modern:boolean}) {
+  const {scene}=useThree();
+  const light=useRef<THREE.PointLight>(null);
+  useFrame(()=>{const mood=scene.userData.farmAtmosphere as {isNight?:boolean;nightLevel?:number}|undefined;if(light.current)light.current.intensity=THREE.MathUtils.clamp(mood?.nightLevel??(mood?.isNight?1:0),0,1)*1.2;});
+  return <pointLight ref={light} position={[0,1.5,0]} color={modern?'#fff1d1':'#ffc777'} intensity={0} distance={3.5} decay={2}/>;
+}
 function CatalogModel({item,bridge}:{item:ModelDecoration;bridge:SceneBridge}) {
   const pop=useRef<THREE.Group>(null),dust=useRef<THREE.Group>(null);
   useFrame(()=>{const t=townBuildProgress(item.id,performance.now());if(pop.current){const u=t===null?1:t-1;const scale=t===null?1:1+2.7*u*u*u+1.7*u*u;pop.current.scale.setScalar(Math.max(.001,scale));}if(dust.current){dust.current.visible=t!==null&&t>0&&t<.85;if(t!==null)dust.current.position.y=.15+t*.7;}});
@@ -245,7 +305,8 @@ function CatalogModel({item,bridge}:{item:ModelDecoration;bridge:SceneBridge}) {
   const preview=bridge.selection?.kind==='modelDecoration'&&bridge.selection.id===item.id?bridge.preview:null;
   const shiftX=footprint.w%2===0?.5:0,shiftY=footprint.h%2===0?.5:0;
   return <group ref={pop} userData={{farmTarget:{kind:'modelDecoration',id:item.id}}} rotation={[0,item.rotation*Math.PI/2,0]} position={[(preview?.x??item.x)+shiftX,preview?.y===undefined?0:.2,(preview?.y??item.y)+shiftY]}>
-    <group scale={[1,info.scaleY??1,1]}>{info.utility?<UtilityModel kind={info.utility}/>:info.procedural?<NatureDecoration kind={info.procedural}/>:<SafeModel url={`/models/${info.file}`} width={(info.footprint.w>1?info.footprint.w*.9:info.width)*scale} height={(info.footprint.w>1?info.targetHeight:info.height)*scale} animate={info.animate} fallback={<Box position={[0,.3,0]} scale={[.5,.6,.5]} color="#c48a65"/>}/>}</group>
+    <group scale={[1,info.scaleY??1,1]}>{info.utility&&!info.file.startsWith('windmill-')?<UtilityModel kind={info.utility}/>:info.procedural?<NatureDecoration kind={info.procedural}/>:<SafeModel url={`/models/${info.file}`} width={(info.footprint.w>1?info.footprint.w*.9:info.width)*scale} height={(info.footprint.w>1?info.targetHeight:info.height)*scale} animate={info.animate} fallback={<Box position={[0,.3,0]} scale={[.5,.6,.5]} color="#c48a65"/>}/>}</group>
+    {(item.kind==='classic_lantern'||item.kind==='modern_street_light')&&<PlacedStreetLight modern={item.kind==='modern_street_light'}/>}
     {info.group==='buildings'&&!info.procedural&&<ModelErrorBoundary fallback={null}><Suspense fallback={null}><WindowGlow url={`/models/${info.file}`} width={(info.footprint.w>1?info.footprint.w*.9:info.width)*scale} height={(info.footprint.w>1?info.targetHeight:info.height)*scale}/></Suspense></ModelErrorBoundary>}
     {(info.group==='buildings'||info.group==='vehicles')&&<ObjectLabel name={info.name} height={(info.footprint.w>1?info.targetHeight:info.height)*scale+.35}/>}
     {(item.kind==='factory'||item.kind==='forge'||item.kind==='restaurant'||item.kind==='fast_food')&&<ProductionStatus state={bridge.state} workshopKey={`m:${item.id}`} height={info.targetHeight*scale} smoke={item.kind==='factory'||item.kind==='forge'}/>}
@@ -302,12 +363,12 @@ function Crop({plot}:{plot:GameState['plots'][number]}) {
 function FarmerFallback(){return <><Box position={[0,.38,0]} scale={[.35,.5,.25]} color="#5680a1"/><mesh position={[0,.78,0]}><sphereGeometry args={[.2,12,10]}/><meshStandardMaterial color="#f1bc83"/></mesh></>}
 function Farmer({bridge}:{bridge:SceneBridge}) {
   const ref=useRef<THREE.Group>(null),moving=useRef(false);
-  useFrame((_,dt)=>{const p=bridge.player;let tx=p.tx,ty=p.ty;if((p.x < -2 && p.tx >= 0)||(p.x >= 0 && p.tx < -2)){const row=crossingRow(bridge.state,p.y,p.ty);if(row===null){tx=p.x;ty=p.y;}else if(Math.abs(p.y-row)>.2){tx=p.x;ty=row;}else {tx=p.tx< -2?-3:.5;ty=row;}}const dx=tx-p.x,dy=ty-p.y;moving.current=Math.hypot(dx,dy)>.05;p.x+=dx*Math.min(1,dt*3*bridge.state.speedLevel);p.y+=dy*Math.min(1,dt*3*bridge.state.speedLevel);if(ref.current){ref.current.position.set(p.x,0,p.y);if(moving.current)ref.current.rotation.y=Math.atan2(dx,dy);}});
+  useFrame((_,dt)=>{const p=bridge.player;let tx=p.tx,ty=p.ty;if((p.x < -2 && p.tx >= 0)||(p.x >= 0 && p.tx < -2)){const row=crossingRow(bridge.state,p.y,p.ty);if(row===null){tx=p.x;ty=p.y;}else if(Math.abs(p.y-row)>.2){tx=p.x;ty=row;}else {tx=p.tx< -2?-3:.5;ty=row;}}const dx=tx-p.x,dy=ty-p.y;moving.current=Math.hypot(dx,dy)>.05;p.x+=dx*Math.min(1,dt*3*bridge.state.speedLevel);p.y+=dy*Math.min(1,dt*3*bridge.state.speedLevel);if(ref.current){ref.current.position.set(p.x,southRoadBridgeHeight(p.x,p.y),p.y);if(moving.current)ref.current.rotation.y=Math.atan2(dx,dy);}});
   return <group ref={ref}><SafeModel url={MODEL.farmer} width={.55} height={1.05} animate motion={moving} fallback={<FarmerFallback/>}/></group>;
 }
 function HiredWorker({bridge,role}:{bridge:SceneBridge;role:'farm'|'livestock'}) {
   const ref=useRef<THREE.Group>(null),moving=useRef(false),position=useRef(new THREE.Vector3(role==='farm'?2:5,0,role==='farm'?3:5));
-  useFrame(({clock},dt)=>{const state=bridge.state;const candidates=role==='farm'?state.plots:state.structures;let count=0;for(const item of candidates)if(item.unlocked&&(role==='farm'||item.id==='coop'||item.id==='barn'||item.id==='sheep'))count++;let index=count?Math.floor(clock.elapsedTime/8)%count:-1,tx=(role==='farm'?2:5)+.7,tz=(role==='farm'?3:5)+.7;for(const item of candidates){if(item.unlocked&&(role==='farm'||item.id==='coop'||item.id==='barn'||item.id==='sheep')&&index--===0){tx=item.x+.7;tz=item.y+.7;break;}}if((position.current.x < -2 && tx >= 0)||(position.current.x >= 0 && tx < -2)){const row=crossingRow(state,position.current.z,tz);if(row===null){tx=position.current.x;tz=position.current.z;}else if(Math.abs(position.current.z-row)>.2){tx=position.current.x;tz=row;}else{tx=tx < -2?-3:.5;tz=row;}}const dx=tx-position.current.x,dy=tz-position.current.z;moving.current=Math.hypot(dx,dy)>.12;const step=Math.min(1,dt*1.4*state.speedLevel);position.current.x+=dx*step;position.current.z+=dy*step;if(ref.current){ref.current.position.copy(position.current);if(moving.current)ref.current.rotation.y=Math.atan2(dx,dy);}});
+  useFrame(({clock},dt)=>{const state=bridge.state;const candidates=role==='farm'?state.plots:state.structures;let count=0;for(const item of candidates)if(item.unlocked&&(role==='farm'||item.id==='coop'||item.id==='barn'||item.id==='sheep'))count++;let index=count?Math.floor(clock.elapsedTime/8)%count:-1,tx=(role==='farm'?2:5)+.7,tz=(role==='farm'?3:5)+.7;for(const item of candidates){if(item.unlocked&&(role==='farm'||item.id==='coop'||item.id==='barn'||item.id==='sheep')&&index--===0){tx=item.x+.7;tz=item.y+.7;break;}}if((position.current.x < -2 && tx >= 0)||(position.current.x >= 0 && tx < -2)){const row=crossingRow(state,position.current.z,tz);if(row===null){tx=position.current.x;tz=position.current.z;}else if(Math.abs(position.current.z-row)>.2){tx=position.current.x;tz=row;}else{tx=tx < -2?-3:.5;tz=row;}}const dx=tx-position.current.x,dy=tz-position.current.z;moving.current=Math.hypot(dx,dy)>.12;const step=Math.min(1,dt*1.4*state.speedLevel);position.current.x+=dx*step;position.current.z+=dy*step;if(ref.current){ref.current.position.copy(position.current);ref.current.position.y=southRoadBridgeHeight(position.current.x,position.current.z);if(moving.current)ref.current.rotation.y=Math.atan2(dx,dy);}});
   return <group ref={ref}><SafeModel url={MODEL.farmer} width={.55} height={1.05} animate motion={moving} fallback={<FarmerFallback/>}/></group>;
 }
 function SmartHelper({bridge}:{bridge:SceneBridge}) {
@@ -332,10 +393,15 @@ function SmartHelper({bridge}:{bridge:SceneBridge}) {
         if(performHelperWork(state,target,now)){lastEffect.current=clock.elapsedTime;bridge.helperChanged();}
       }
     }
-    group.current.position.set(position.current.x,0,position.current.y);
+    group.current.position.set(position.current.x,southRoadBridgeHeight(position.current.x,position.current.y),position.current.y);
     if(effect.current){const age=clock.elapsedTime-lastEffect.current;effect.current.visible=age>=0&&age<.6;effect.current.scale.setScalar(.3+Math.max(0,age));}
   });
   return <group ref={group}><SafeModel url={MODEL.farmer} width={.55} height={1.05} animate motion={moving} fallback={<FarmerFallback/>}/><mesh ref={effect} visible={false} rotation={[-Math.PI/2,0,0]} position={[0,.05,0]} raycast={()=>null} userData={{noShadow:true}}><ringGeometry args={[.35,.48,16]}/><meshBasicMaterial color="#ffe888" transparent opacity={.75} depthWrite={false}/></mesh></group>;
+}
+function SprinklerSpray({x,y,active}:{x:number;y:number;active:boolean}){
+  const spray=useRef<THREE.Group>(null);
+  useFrame(({clock})=>{if(spray.current&&active)spray.current.rotation.y=clock.elapsedTime*1.8;});
+  return <group position={[x,0,y]}><ObjectLabel name="Vòi phun nước" height={1.1}/><mesh position={[0,.3,0]}><cylinderGeometry args={[.08,.12,.6,8]}/><meshStandardMaterial color="#909fa3"/></mesh>{active&&<group ref={spray}>{[0,1,2,3].map(i=><mesh key={i} rotation={[0,i*Math.PI/2,Math.PI/3]} position={[Math.cos(i*Math.PI/2)*.3,.65,Math.sin(i*Math.PI/2)*.3]}><cylinderGeometry args={[.022,.04,.68,5]}/><meshBasicMaterial color="#9ae4f8" transparent opacity={.68} depthWrite={false}/></mesh>)}</group>}</group>;
 }
 function CameraBridge({bridge}:{bridge:SceneBridge}) {
   const {camera,scene}=useThree();bridge.camera3d=camera;bridge.scene3d=scene;
@@ -343,7 +409,7 @@ function CameraBridge({bridge}:{bridge:SceneBridge}) {
   useFrame((_,dt)=>{scene.userData.cameraMode=bridge.cameraMode;scene.userData.cameraFocusDistance=controller.update(dt,bridge.camera,bridge.cameraMode,bridge.player);});
   return null;
 }
-function World({bridge,dims,preset}:{bridge:SceneBridge;dims:ValleyDimensions;preset:GraphicsPreset}){const {state}=bridge;const config=GRAPHICS_PRESETS[preset];const corners=getFenceCorners(state),fenceTrims=getFenceTrims(state,corners);const weather=Math.floor(Date.now()/180000)%3;return <><color attach="background" args={['#c6e5ec']}/><AtmosphereScene preset={preset}/><River dims={dims} segments={config.waterSegments} bridgeRow={state.unlockedZones.includes('west_bank')?4:state.bridges[0]?.y}/><SouthCreek/><CreekBanks/><SouthernRoads/><StreetLights/>{(state.unlockedZones.includes('west_bank')||state.bridges.length>0)&&<StoneRoad row={state.unlockedZones.includes('west_bank')?4:state.bridges[0].y}/>} <><BridgeModel y={SOUTH_ROAD_BRIDGE_Z} kind="wide"/><StoneRoad row={SOUTH_ROAD_BRIDGE_Z}/></>{bridge.arranging && <PlacementGrid bridge={bridge}/ >}{bridge.arranging&&bridge.batchCells?.map((cell,i)=><mesh key={i} position={[cell.x,.3,cell.y]} rotation={[-Math.PI/2,0,0]} renderOrder={5}><planeGeometry args={[.96,.96]}/><meshBasicMaterial color={cell.selected?'#ffdc40':cell.valid?'#38e477':'#f04444'} transparent opacity={.6} depthWrite={false}/></mesh>)}{bridge.arranging && bridge.preview && <FootprintPreview bridge={bridge}/>}{bridge.arranging && bridge.previewModel && <ModelPlacementPreview bridge={bridge}/>}{(Object.entries(ZONES) as [keyof typeof ZONES, typeof ZONES[keyof typeof ZONES]][]).filter(([id])=>id!=='center').map(([id,z])=><group key={id}>{!state.unlockedZones.includes(id)&&<><mesh position={[id==='south_meadow'||id==='north_highlands'?-.5:z.x,.04,z.y]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={id==='west_meadow'||id==='west_bank'||id==='east_hills'?[8,27]:id==='south_meadow'||id==='north_highlands'?[36,5]:[10,9]}/><meshStandardMaterial color="#cbd3b5" transparent opacity={.65}/></mesh><group position={[z.x,0,z.y]} userData={{farmTarget:{kind:'zone',id}}}><Box position={[0,.9,0]} scale={[.15,1.8,.15]} color="#80532f"/><Box position={[0,1.7,0]} scale={[2.8,1,.2]} color="#a96f3e"/><ZoneSignText name={z.name} level={z.level} cost={z.cost}/></group></>}</group>)}{state.unlockedZones.includes('west_bank')&&<BridgeModel y={4} kind="wood"/>}{state.bridges.map(item=><BridgeModel key={item.id} y={item.y} kind={item.kind}/>)}{state.unlockedZones.includes('south_dock')&&<group position={[-.4,0,14]}><SafeModel url={MODEL.docks} width={2.5} height={1.2} fallback={<Box position={[0,.12,0]} scale={[2,.24,2]} color="#ae7949"/>}/><ObjectLabel name="Bến thuyền" height={1.5}/></group>}{state.obstacles.map(o=><group key={o.id} position={[o.x,0,o.y]} userData={{farmTarget:{kind:'obstacle',id:o.id}}}>{o.kind==='tree_wild'?<Tree x={0} z={0}/>:o.kind==='rock'?<SafeModel url="/models/rock-medium.glb" width={.85} height={.65} fallback={<Box position={[0,.25,0]} scale={[.7,.5,.7]} color="#8e9693"/>}/>:<GrassCluster/>}</group>)}{state.decorations.map(d=>{const preview=bridge.selection?.kind==='decoration'&&bridge.selection.id===d.id?bridge.preview:null;const trim=preview?undefined:fenceTrims.get(d.id);return <group key={d.id} userData={{farmTarget:{kind:'decoration',id:d.id}}} position={[preview?.x??d.x,preview?.y===undefined?0:.2,preview?.y??d.y]} rotation={[0,d.rotation*Math.PI/2,0]}>{d.kind==='path'?<SafeModel url={MODEL.straightPath} width={.98} height={.2} fallback={<Box position={[0,.05,0]} scale={[.9,.1,.9]} color="#c3ae8a"/>}/>:<group position={[trim?.offset??0,0,0]} scale={[trim?.scale??1,2.2,1]}><SafeModel url={MODEL.fence} width={.98} height={.25} fallback={<Box position={[0,.16,0]} scale={[.9,.32,.12]} color="#a97542"/>}/></group>}</group>})}<FenceConnections corners={corners}/>{state.sprinklers.map(v=><group key={v.id} position={[v.x,0,v.y]}><ObjectLabel name="Vòi phun nước" height={1.1}/><mesh position={[0,.3,0]}><cylinderGeometry args={[.08,.12,.6,8]}/><meshStandardMaterial color="#909fa3"/></mesh>{state.weather.effects&&[0,1,2,3].map(i=><mesh key={i} rotation={[0,i*Math.PI/2,Math.PI/3]} position={[Math.cos(i*Math.PI/2)*.3,.65,Math.sin(i*Math.PI/2)*.3]}><cylinderGeometry args={[.025,.025,.6,5]}/><meshBasicMaterial color="#8ad7f0" transparent opacity={.65}/></mesh>)}</group>)}{state.boatOrder&&<VipBoat/>}{state.weather.effects&&weather===1&&<group>{Array.from({length:Math.round(120*config.particleDensity)},(_,i)=><mesh key={i} position={[(i*37%24)-10,1+(i*17%40)/10,(i*29%24)-8]} rotation={[0,0,.2]}><boxGeometry args={[.025,.35,.025]}/><meshBasicMaterial color="#b5ddf4" transparent opacity={.5}/></mesh>)}</group>}<Crops state={state} bridge={bridge}/>{state.modelDecorations.filter(item=>!isTownInstanced(item,bridge)).map(item=><CatalogModel key={item.id} item={item} bridge={bridge}/>)}<TownDecorations bridge={bridge}/>{state.houses.map(h=><HouseModel key={h.id} house={h} bridge={bridge}/>)}{state.structures.filter(s=>s.unlocked).map(s=><Building key={s.id} building={s} bridge={bridge}/>)}<group position={[.2,0,4.6]} userData={{farmTarget:{kind:'well',id:'well'}}}><ObjectLabel name="Giếng nước" height={1.6} detail={`Lv. ${state.buildingLevels.well}`}/><WaterFacilityModel kind="well"/></group>{state.waterFacilities.map(item=>{const preview=bridge.selection?.kind==='waterFacility'&&bridge.selection.id===item.id?bridge.preview:null;return <group key={item.id} position={[(preview?.x??item.x)+.5,preview?.y===undefined?0:.2,(preview?.y??item.y)+.5]} userData={{farmTarget:{kind:'waterFacility',id:item.id}}}><ObjectLabel name={item.kind==='well'?'Giếng nước nhỏ':'Bồn chứa nước lớn'} height={MODEL_CATALOG[WATER_MODEL_KINDS[item.kind]].targetHeight+.35}/><WaterFacilityModel kind={item.kind}/></group>})}<Farmer bridge={bridge}/>{state.helper&&<SmartHelper bridge={bridge}/ >}{state.level>=5 && state.workers.includes('farm')&&<HiredWorker bridge={bridge} role="farm"/>}{state.level>=5 && state.workers.includes('livestock')&&<HiredWorker bridge={bridge} role="livestock"/>}<AlpineRidge dims={dims} preset={preset}/><TownSigns bridge={bridge}/><MountainTrain state={state}/><TrafficScene state={state} preset={preset}/><TouristsScene key={preset} state={state} preset={preset}/><LivingActors key={preset} preset={preset}/><CameraBridge bridge={bridge}/></>}
+function World({bridge,dims,preset}:{bridge:SceneBridge;dims:ValleyDimensions;preset:GraphicsPreset}){const {state}=bridge;const config=GRAPHICS_PRESETS[preset];const corners=getFenceCorners(state),fenceTrims=getFenceTrims(state,corners);const weather=Math.floor(Date.now()/180000)%3;return <><color attach="background" args={['#c6e5ec']}/><AtmosphereScene preset={preset}/><River dims={dims} segments={config.waterSegments} bridgeRow={state.unlockedZones.includes('west_bank')?4:state.bridges[0]?.y}/><SouthCreek/><CreekBanks/><SouthernRoads/><StreetLights/>{(state.unlockedZones.includes('west_bank')||state.bridges.length>0)&&<StoneRoad row={state.unlockedZones.includes('west_bank')?4:state.bridges[0].y}/>} <><SouthernRoadBridge/><StoneRoad row={SOUTH_ROAD_BRIDGE_Z}/></>{bridge.arranging && <PlacementGrid bridge={bridge}/ >}{bridge.arranging&&bridge.batchCells?.map((cell,i)=><mesh key={i} position={[cell.x,.3,cell.y]} rotation={[-Math.PI/2,0,0]} renderOrder={5}><planeGeometry args={[.96,.96]}/><meshBasicMaterial color={cell.selected?'#ffdc40':cell.valid?'#38e477':'#f04444'} transparent opacity={.6} depthWrite={false}/></mesh>)}{bridge.arranging && bridge.preview && <FootprintPreview bridge={bridge}/>}{bridge.arranging && bridge.previewModel && <ModelPlacementPreview bridge={bridge}/>}{(Object.entries(ZONES) as [keyof typeof ZONES, typeof ZONES[keyof typeof ZONES]][]).filter(([id])=>id!=='center').map(([id,z])=><group key={id}>{!state.unlockedZones.includes(id)&&<><mesh position={[id==='south_meadow'||id==='north_highlands'?-.5:z.x,.04,z.y]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={id==='west_meadow'||id==='west_bank'||id==='east_hills'?[8,27]:id==='south_meadow'||id==='north_highlands'?[36,5]:[10,9]}/><meshStandardMaterial color="#cbd3b5" transparent opacity={.65}/></mesh><group position={[z.x,0,z.y]} userData={{farmTarget:{kind:'zone',id}}}><Box position={[0,.9,0]} scale={[.15,1.8,.15]} color="#80532f"/><Box position={[0,1.7,0]} scale={[2.8,1,.2]} color="#a96f3e"/><ZoneSignText name={z.name} level={z.level} cost={z.cost}/></group></>}</group>)}{state.unlockedZones.includes('west_bank')&&<BridgeModel y={4} kind="wood"/>}{state.bridges.map(item=><BridgeModel key={item.id} y={item.y} kind={item.kind}/>)}{state.unlockedZones.includes('south_dock')&&<group position={[-.4,0,14]}><SafeModel url={MODEL.docks} width={2.5} height={1.2} fallback={<Box position={[0,.12,0]} scale={[2,.24,2]} color="#ae7949"/>}/><ObjectLabel name="Bến thuyền" height={1.5}/></group>}{state.obstacles.map(o=><group key={o.id} position={[o.x,0,o.y]} userData={{farmTarget:{kind:'obstacle',id:o.id}}}>{o.kind==='tree_wild'?<Tree x={0} z={0}/>:o.kind==='rock'?<SafeModel url="/models/rock-medium.glb" width={.85} height={.65} fallback={<Box position={[0,.25,0]} scale={[.7,.5,.7]} color="#8e9693"/>}/>:<GrassCluster/>}</group>)}{state.decorations.map(d=>{const preview=bridge.selection?.kind==='decoration'&&bridge.selection.id===d.id?bridge.preview:null;const trim=preview?undefined:fenceTrims.get(d.id);return <group key={d.id} userData={{farmTarget:{kind:'decoration',id:d.id}}} position={[preview?.x??d.x,preview?.y===undefined?0:.2,preview?.y??d.y]} rotation={[0,d.rotation*Math.PI/2,0]}>{d.kind==='path'?<SafeModel url={MODEL.straightPath} width={.98} height={.2} fallback={<Box position={[0,.05,0]} scale={[.9,.1,.9]} color="#c3ae8a"/>}/>:<group position={[trim?.offset??0,0,0]} scale={[trim?.scale??1,2.2,1]}><SafeModel url={MODEL.fence} width={.98} height={.25} fallback={<Box position={[0,.16,0]} scale={[.9,.32,.12]} color="#a97542"/>}/></group>}</group>})}<FenceConnections corners={corners}/>{state.sprinklers.map(v=><SprinklerSpray key={v.id} x={v.x} y={v.y} active={state.weather.effects}/>)}{state.boatOrder&&<VipBoat/>}{state.weather.effects&&weather===1&&<group>{Array.from({length:Math.round(120*config.particleDensity)},(_,i)=><mesh key={i} position={[(i*37%24)-10,1+(i*17%40)/10,(i*29%24)-8]} rotation={[0,0,.2]}><boxGeometry args={[.025,.35,.025]}/><meshBasicMaterial color="#b5ddf4" transparent opacity={.5}/></mesh>)}</group>}<Crops state={state} bridge={bridge}/>{state.modelDecorations.filter(item=>!isTownInstanced(item,bridge)).map(item=><CatalogModel key={item.id} item={item} bridge={bridge}/>)}<TownDecorations bridge={bridge}/>{state.houses.map(h=><HouseModel key={h.id} house={h} bridge={bridge}/>)}{state.structures.filter(s=>s.unlocked).map(s=><Building key={s.id} building={s} bridge={bridge}/>)}<group position={[.2,0,4.6]} userData={{farmTarget:{kind:'well',id:'well'}}}><ObjectLabel name="Giếng nước" height={1.6} detail={`Lv. ${state.buildingLevels.well}`}/><WaterFacilityModel kind="well"/></group>{state.waterFacilities.map(item=>{const preview=bridge.selection?.kind==='waterFacility'&&bridge.selection.id===item.id?bridge.preview:null;return <group key={item.id} position={[(preview?.x??item.x)+.5,preview?.y===undefined?0:.2,(preview?.y??item.y)+.5]} userData={{farmTarget:{kind:'waterFacility',id:item.id}}}><ObjectLabel name={item.kind==='well'?'Giếng nước nhỏ':'Bồn chứa nước lớn'} height={MODEL_CATALOG[WATER_MODEL_KINDS[item.kind]].targetHeight+.35}/><WaterFacilityModel kind={item.kind}/></group>})}<Farmer bridge={bridge}/>{state.helper&&<SmartHelper bridge={bridge}/ >}{state.level>=5 && state.workers.includes('farm')&&<HiredWorker bridge={bridge} role="farm"/>}{state.level>=5 && state.workers.includes('livestock')&&<HiredWorker bridge={bridge} role="livestock"/>}<AlpineRidge dims={dims} preset={preset}/><TownSigns bridge={bridge}/><MountainTrain state={state}/><TrafficScene state={state} preset={preset}/><TouristsScene key={preset} state={state} preset={preset}/><LivingActors key={preset} preset={preset}/><CameraBridge bridge={bridge}/></>}
 export function FarmScene({bridge}:{bridge:SceneBridge}) {const preset=useGraphicsPreset();const dims=useMemo(()=>({...BASE_VALLEY_DIMS,segments:GRAPHICS_PRESETS[preset].terrainSegments}),[preset]);return <Canvas shadows dpr={[1, 2]} gl={{antialias:true}} camera={{position:[0,60,75],fov:36,near:.1,far:2500}} onCreated={({camera,gl})=>{camera.lookAt(3,0,3);gl.localClippingEnabled=true;gl.shadowMap.type=THREE.PCFSoftShadowMap;gl.outputColorSpace=THREE.SRGBColorSpace;gl.toneMapping=THREE.ACESFilmicToneMapping;gl.toneMappingExposure=1.08}}><World bridge={bridge} dims={dims} preset={preset}/><CinematicScene preset={preset}/></Canvas>}
 export { statusOf };
 
