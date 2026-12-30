@@ -9,7 +9,7 @@ export function SouthCreek(){
   const {scene}=useThree();
   const sun=useMemo(()=>new THREE.Vector3(-.6,.4,-.6).normalize(),[]);
   const water=useMemo(()=>{
-    const result=new CinematicWater({width:1,length:1,centerX:0,centerZ:0,waterY:0,stream:true});
+    const result=new CinematicWater({width:1,length:1,centerX:0,centerZ:0,waterY:0,stream:true,confluenceX:-1.5});
     const positions:number[]=[],uvs:number[]=[],indices:number[]=[],point=new THREE.Vector3(),tangent=new THREE.Vector3(),segments=140;
     for(let i=0;i<=segments;i++){
       const t=i/segments;southCreekPath.getPointAt(t,point);southCreekPath.getTangentAt(t,tangent);

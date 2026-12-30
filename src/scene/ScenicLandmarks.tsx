@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { normalizeModelScale } from './normalizeModelScale';
+import { CinematicWater } from './CinematicWater';
 import { sampleValleyHeight, type ValleyDimensions } from './CinematicValley';
 import { SOUTH_RAIL_Z } from '../mapBounds';
 
@@ -137,28 +138,36 @@ function FlyingBird({url,phase,height,radius}:{url:string;phase:number;height:nu
   return <group ref={flight} raycast={()=>null}><group position={model.offset} scale={model.scale}><primitive object={model.object} dispose={null}/></group></group>;
 }
 function WesternStreamAndDeer() {
-  const streamGeo = useMemo(() => {
+  const {scene}=useThree();
+  const sun=useMemo(()=>new THREE.Vector3(-.6,.4,-.6).normalize(),[]);
+  const water = useMemo(() => {
+    const water=new CinematicWater({width:1,length:1,centerX:0,centerZ:0,waterY:0,stream:true});
     const curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-33.5, .14, -14), new THREE.Vector3(-31.8, .12, -2),
       new THREE.Vector3(-32.8, .12, 10), new THREE.Vector3(-31.5, .11, 22), new THREE.Vector3(-32.5, .1, 32),
     ]);
     const pts = curve.getPoints(48);
-    const positions: number[] = [], indices: number[] = [];
+    const positions: number[] = [], uvs:number[]=[], indices: number[] = [];
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i], t = curve.getTangentAt(i / (pts.length - 1));
       const len = Math.hypot(t.x, t.z) || 1, nx = -t.z / len, nz = t.x / len;
-      const w = 1.05 + Math.sin(i * .4) * .15;
-      positions.push(p.x + nx * w, p.y, p.z + nz * w, p.x - nx * w, p.y, p.z - nz * w);
+      const taper=THREE.MathUtils.smoothstep(i,0,4)*(1-THREE.MathUtils.smoothstep(i,44,48));
+      const w = (1.05 + Math.sin(i * .4) * .15)*taper;
+      positions.push(p.x + nx * w, .09, p.z + nz * w, p.x - nx * w, .09, p.z - nz * w);
+      uvs.push(0,i/48,1,i/48);
       if (i) { const a = (i - 1) * 2, b = i * 2; indices.push(a, a + 1, b, b, a + 1, b + 1); }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
     geo.setIndex(indices); geo.computeVertexNormals();
-    return geo;
+    water.mesh.geometry.dispose();water.mesh.geometry=geo;
+    return water;
   }, []);
-  useEffect(() => () => streamGeo.dispose(), [streamGeo]);
+  useEffect(() => () => water.dispose(), [water]);
+  useFrame(({clock},dt)=>{const mood=scene.userData.farmAtmosphere as {sunDirection?:THREE.Vector3;isNight?:boolean}|undefined;water.update(Math.min(dt,.1),mood?.sunDirection??sun,!!mood?.isNight,clock.elapsedTime);});
   return <group>
-    <mesh geometry={streamGeo} receiveShadow raycast={() => null}><meshStandardMaterial color="#4da7b5" roughness={.2} metalness={.08} transparent opacity={.86} side={THREE.DoubleSide}/></mesh>
+    <primitive object={water.group} dispose={null}/>
     <Suspense fallback={null}><StreamStag x={-30.2} z={14.5} yaw={.8}/><StreamStag x={-30.8} z={16.4} yaw={1.35}/></Suspense>
   </group>;
 }

@@ -10,6 +10,7 @@ export interface CinematicWaterConfig {
   portalZ?: number;
   segments?: number;
   stream?: boolean;
+  confluenceX?:number;
 }
 
 export class CinematicWater {
@@ -120,7 +121,8 @@ export class CinematicWater {
           waterCol = mix(waterCol, vec3(0.015, 0.028, 0.035), tunnelShade * .88);
 
           float alpha = mix(0.48, 0.70, smoothstep(0.0, 0.25, edgeDist));
-          gl_FragColor = vec4(waterCol, clamp(alpha + foam * 0.15 + tunnelShade * .2, 0.0, 0.9));
+          float confluenceFade = ${config.confluenceX === undefined ? '1.0' : `smoothstep(${(config.confluenceX-.05).toFixed(3)}, ${(config.confluenceX+.8).toFixed(3)}, vWorldPos.x)`};
+          gl_FragColor = vec4(waterCol, clamp(alpha + foam * 0.15 + tunnelShade * .2, 0.0, 0.9) * confluenceFade);
         }
       `,
     });
