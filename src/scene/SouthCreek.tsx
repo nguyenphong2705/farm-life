@@ -15,7 +15,7 @@ export function SouthCreek(){
       const t=i/segments;southCreekPath.getPointAt(t,point);southCreekPath.getTangentAt(t,tangent);
       const length=Math.hypot(tangent.x,tangent.z)||1,nx=-tangent.z/length,nz=tangent.x/length;
       const underBridge=1-THREE.MathUtils.smoothstep(Math.abs(point.x-TRAIN_PORTAL_X),1,3);
-      const y=point.y-.075*underBridge,width=.32+.16*t;
+      const y=point.y-.30*underBridge,width=.32+.16*t;
       positions.push(point.x+nx*width,y,point.z+nz*width,point.x-nx*width,y,point.z-nz*width);
       uvs.push(0,t,1,t);
       if(i){const a=(i-1)*2,b=i*2;indices.push(a,a+1,b,b,a+1,b+1);}

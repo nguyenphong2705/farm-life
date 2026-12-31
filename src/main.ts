@@ -25,6 +25,7 @@ import { helperActive, helperIsFull } from './systems/helpers';
 import { DISTRICTS, TOWN_LOTS, settleTownIncome, unlockTownLot, type DistrictLot, type DistrictId } from './systems/townDistricts';
 import { applyTownMoves, planTownArrangement, type TownMove } from './systems/townArrange';
 import { markTownBuild } from './systems/townBuildFx';
+import { prepareRusticLayout } from './systems/rusticLayout';
 import { GRID_MIN_Z, GRID_MAX_Z } from './mapBounds';
 import { trafficEnabled, setTrafficEnabled } from './systems/traffic';
 import { createTourismSession, settleTourism, touristCount } from './systems/tourists';
@@ -498,6 +499,20 @@ document.querySelector('.game')!.append(batchBar);
 function captureBatch():BatchSnapshot{return structuredClone({plots:state.plots,decorations:state.decorations,structures:state.structures,houses:state.houses,modelDecorations:state.modelDecorations,waterFacilities:state.waterFacilities,money:state.money,maxWater:state.maxWater});}
 function batchSnapshot(){batchRedoHistory.length=0;batchHistory.push({before:captureBatch(),after:null});if(batchHistory.length>10)batchHistory.shift();}
 function batchCommit(){const entry=batchHistory[batchHistory.length-1];if(entry)entry.after=captureBatch();}
+// Apply this requested one-off arrangement after the matching farm is loaded.
+const rusticCheck=setInterval(()=>{
+  if(!sync.isReady())return;
+  if(localStorage.getItem('rustic-layout-applied-v1')==='1'){clearInterval(rusticCheck);return;}
+  const matches=state.modelDecorations.some(v=>v.id==='town:industry_1:0')&&state.waterFacilities.some(v=>v.id==='7ebc1298-d007-413b-8ded-8a33bcf48761');
+  if(!matches||state.modelDecorations.some(v=>v.id==='rustic-layout:0')){clearInterval(rusticCheck);return;}
+  const draft=prepareRusticLayout(state);
+  if(!draft){clearInterval(rusticCheck);toast('Không thể sắp xếp: thiếu công trình hoặc không đủ chỗ trống.');return;}
+  const now=Date.now();checkpointUtilities(state,now);
+  batchSnapshot();
+  state.modelDecorations=draft.modelDecorations;state.structures=draft.structures;state.waterFacilities=draft.waterFacilities;
+  checkpointUtilities(state,now);batchCommit();updateHud();localStorage.setItem('rustic-layout-applied-v1','1');clearInterval(rusticCheck);
+  toast('Đã chuyển công trình và tạo làng gỗ. Có thể hoàn tác trong chế độ Sắp xếp.');
+},1000);
 function batchUndo(){const entry=batchHistory[batchHistory.length-1];if(!entry?.after)return toast('Không có thao tác để hoàn tác.');const change={before:entry.before,after:entry.after},now=Date.now(),utilities=utilityLayoutChanged(change.before,change.after),changed=utilities&&checkpointUtilities(state,now);if(!applyConstructionChange(state,change,'undo')){if(changed)sync.changed();return toast('Không thể hoàn tác: dữ liệu, vị trí hoặc số dư đã thay đổi.');}if(utilities)checkpointUtilities(state,now);batchHistory.pop();batchRedoHistory.push(change);batchClear();updateHud();toast('Đã hoàn tác.');}
 function batchRedo(){const change=batchRedoHistory[batchRedoHistory.length-1];if(!change)return toast('Không có thao tác để làm lại.');const now=Date.now(),utilities=utilityLayoutChanged(change.before,change.after),changed=utilities&&checkpointUtilities(state,now);if(!applyConstructionChange(state,change,'redo')){if(changed)sync.changed();return toast('Không thể làm lại: dữ liệu, vị trí hoặc số dư đã thay đổi.');}if(utilities)checkpointUtilities(state,now);batchRedoHistory.pop();batchHistory.push(change);batchClear();updateHud();toast('Đã làm lại.');}
 function batchRender(){batchBar.hidden=!arranging||(!batch.length&&!batchGesture&&!batchHistory.length&&!batchRedoHistory.length);batchBar.querySelector('.batchCount')!.textContent=`Đã chọn ${batch.length}`;renderer.batchCells=batch.map(p=>({x:p.x,y:p.y,valid:true,selected:true}));if(batchMove&&batchPointer&&batch.length){const positions=groupPositions(batch,batch[0],batchPointer,batchTurn),valid=validateGroup(state,batch,positions,batchTurn);renderer.batchCells=positions.flatMap((p,i)=>footprintCells(p.x,p.y,selectionFootprint(state,p.item.selection),(p.item.rotation||0)+batchTurn).map(cell=>({...cell,valid:valid[i]})));batchBar.querySelector('.batchInfo')!.textContent=valid.every(Boolean)?'Chọn ô để đặt':'Có ô bị chặn';}else batchBar.querySelector('.batchInfo')!.textContent='';}
